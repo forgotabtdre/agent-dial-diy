@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Agent Dial</title>
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%233B9EFF'/%3E%3Ccircle cx='32' cy='32' r='19' fill='%2315191E'/%3E%3Ccircle cx='32' cy='22' r='5' fill='white'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#fafafa; --side:#f4f4f5; --card:#fff; --line:#e4e4e7; --field:#d4d4d8; --hover:#f4f4f5; --tile:#f4f4f5;
+  --text:#18181b; --dim:#63636b; --main:#18181b; --on-main:#fafafa; --ring:#1d7fe0; --accent:#1d7fe0;
+  --good:#15803d; --warn:#b45309; --bad:#c81e1e; --thumb:#fff; --off:#d4d4d8; --here:#e4e4e7;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0a0a0a; --side:#0f0f10; --card:#141415; --line:rgb(255 255 255/.09); --field:rgb(255 255 255/.15); --hover:rgb(255 255 255/.05); --tile:rgb(255 255 255/.06);
+  --text:#f4f4f5; --dim:#a1a1aa; --main:#f4f4f5; --on-main:#18181b; --ring:#3b9eff; --accent:#3b9eff;
+  --good:#35d07f; --warn:#ffa51f; --bad:#ff6b6b; --thumb:#fff; --off:#3f3f46; --here:rgb(255 255 255/.07);
+}}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:grid;grid-template-columns:208px 1fr;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+svg.i{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+nav{background:var(--side);border-right:1px solid var(--line);padding:18px 12px 14px;display:flex;flex-direction:column;gap:2px}
+.brand{display:flex;align-items:center;gap:10px;padding:0 8px 18px;font-weight:600;letter-spacing:-.01em}
+.brand i{width:22px;height:22px;border-radius:50%;border:5px solid var(--accent);position:relative}
+.brand i::after{content:"";position:absolute;width:3px;height:3px;border-radius:50%;background:var(--text);left:4.5px;top:1px}
+nav button{display:flex;align-items:center;gap:10px;padding:8px 10px;border:0;border-radius:8px;background:none;color:var(--dim);text-align:left;cursor:pointer}
+nav button:hover{background:var(--hover);color:var(--text)}
+nav button[aria-current=page]{background:var(--here);color:var(--text);font-weight:500}
+.foot{margin-top:auto;padding:10px;font-size:12.5px;color:var(--dim)}
+
+main{overflow-y:auto;scrollbar-gutter:stable}
+section{max-width:680px;margin:0 auto;padding:34px 28px 56px}
+h1{font:600 22px/1.2 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.02em}
+h1+p{color:var(--dim);margin:6px 0 26px}
+h2{font-size:13px;font-weight:500;color:var(--dim);margin:26px 0 9px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.row{display:flex;align-items:center;gap:14px;padding:13px 16px;min-height:62px}
+.card>*+*{border-top:1px solid var(--line)}
+.tile{width:36px;height:36px;border-radius:9px;background:var(--tile);border:1px solid var(--line);display:grid;place-items:center;flex:none}
+.what{flex:1;min-width:0}
+.what b{display:block;font-weight:500}
+.what small{display:block;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+.do{display:flex;align-items:center;gap:10px;flex:none}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--off);margin-right:7px;vertical-align:1px}
+.dot.on{background:var(--good)}.dot.off{background:var(--warn)}
+.note{font-size:13px;color:var(--dim);margin:10px 2px 0}
+
+.btn{height:34px;padding:0 13px;border-radius:8px;border:1px solid var(--field);background:transparent;font-weight:500;font-size:13.5px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn.main{background:var(--main);color:var(--on-main);border-color:transparent}
+.btn.main:hover{opacity:.88}
+.btn.quiet{border-color:transparent;color:var(--dim)}
+.btn.quiet:hover{color:var(--text)}
+.btn:disabled{opacity:.5;cursor:default}
+.more{width:34px;height:34px;padding:0;display:grid;place-items:center}
+.more svg{transition:transform .16s}
+.more[aria-expanded=true] svg{transform:rotate(180deg)}
+.switch{appearance:none;width:38px;height:22px;border-radius:11px;background:var(--off);position:relative;cursor:pointer;transition:background .14s;flex:none}
+.switch::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:var(--thumb);left:2px;top:2px;transition:transform .14s;box-shadow:0 1px 2px rgb(0 0 0/.3)}
+.switch:checked{background:var(--accent)}
+.switch:checked::after{transform:translateX(16px)}
+.seg{display:flex;background:var(--tile);border-radius:9px;padding:3px}
+.seg label{position:relative;padding:4px 11px;border-radius:7px;font-size:13px;color:var(--dim);cursor:pointer;white-space:nowrap}
+.seg label:hover{color:var(--text)}
+.seg input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.seg label:has(:checked){background:var(--card);color:var(--text);box-shadow:0 0 0 1px var(--line),0 1px 2px rgb(0 0 0/.12)}
+@media (prefers-color-scheme:dark){.seg label:has(:checked){background:#2a2a2d}}
+.seg label:has(:focus-visible){outline:2px solid var(--ring);outline-offset:1px}
+.looks{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:14px 16px}
+.looks label{position:relative;display:grid;justify-items:center;gap:6px;padding:12px 6px 10px;border:1px solid var(--line);border-radius:10px;color:var(--dim);font-size:13px;cursor:pointer}
+.looks label:hover{background:var(--hover);color:var(--text)}
+.looks input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.looks svg{width:48px;height:44px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.looks label:has(:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:var(--text)}
+.looks label:has(:checked) svg{color:var(--accent)}
+.looks label:has(:focus-visible){outline:2px solid var(--ring);outline-offset:2px}
+input.text,select,textarea{width:100%;height:36px;padding:0 11px;border-radius:8px;border:1px solid var(--field);background:var(--bg)}
+select{width:auto;max-width:250px;padding-right:6px;cursor:pointer}
+option{background:var(--card);color:var(--text)}
+textarea{height:auto;padding:9px 11px;line-height:1.6;resize:vertical;display:block}
+input::placeholder{color:var(--dim);opacity:.75}
+input[type=range]{width:170px;accent-color:var(--accent);cursor:pointer}
+
+.open{padding:18px 16px 18px 66px}
+.open h3{font-size:14px;font-weight:500;margin:22px 0 6px}
+.open h3:first-child{margin-top:0}
+.open p{color:var(--dim);font-size:13px;margin:0 0 10px}
+ol{padding:0;list-style:none;counter-reset:n;margin:0 0 14px;display:grid;gap:8px}
+ol li{counter-increment:n;display:grid;grid-template-columns:20px 1fr;gap:10px;font-size:13.5px}
+ol li::before{content:counter(n);height:20px;border-radius:50%;background:var(--tile);color:var(--dim);font-size:11.5px;font-weight:600;display:grid;place-items:center}
+code{font:12.5px "Cascadia Mono",Consolas,monospace;background:var(--tile);border-radius:5px;padding:2px 6px}
+.form{display:grid;grid-template-columns:120px 1fr;gap:10px 14px;align-items:center;margin:12px 0}
+.form label{font-size:13.5px}
+.form select{width:100%;max-width:none}
+.act{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.said{font-size:13px;color:var(--dim)}.said.good{color:var(--good)}.said.bad{color:var(--bad)}
+.check{display:flex;gap:9px;align-items:center;font-size:13.5px;margin:14px 0 2px;cursor:pointer}
+.check input{width:16px;height:16px;accent-color:var(--accent)}
+
+.hero{display:flex;align-items:center;gap:26px;padding:24px 26px}
+.face{width:124px;height:124px;border-radius:50%;background:#050607;color:#f4f4f5;border:1px solid #2c2c30;box-shadow:0 0 0 6px #1b1b1e,0 0 0 7px var(--line);display:grid;place-content:center;text-align:center;position:relative;flex:none;margin:6px}
+.face::before{content:"";position:absolute;inset:7px;border-radius:50%;border:3px solid var(--hue);opacity:.9}
+.face b{font-size:30px;font-weight:600;line-height:1}
+.face span{font-size:11px;color:#a1a1aa;margin-top:4px}
+.hero h3{font-size:16px;font-weight:600}
+.hero p{color:var(--dim);margin:3px 0 14px}
+.hello{padding:16px 18px;margin-bottom:22px}
+.hello b{font-weight:600}.hello p{color:var(--dim);margin-top:3px;font-size:13.5px}
+
+#toast{position:fixed;bottom:20px;left:calc(50% + 104px);transform:translate(-50%,16px);opacity:0;pointer-events:none;background:var(--main);color:var(--on-main);padding:10px 15px;border-radius:10px;font-size:13.5px;max-width:460px;box-shadow:0 8px 30px rgb(0 0 0/.3);transition:.18s}
+#toast.up{opacity:1;transform:translate(-50%,0)}
+#wait{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(5px);display:grid;place-content:center;text-align:center;gap:5px;z-index:5}
+#wait p{color:var(--dim)}
+@media (max-width:640px){body{grid-template-columns:60px 1fr}nav{padding-inline:8px}nav button span,.brand span,.foot{display:none}.brand{padding-inline:11px}.row{flex-wrap:wrap}.open{padding-left:16px}#toast{left:calc(50% + 30px)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<nav aria-label="Pages"><div class="brand"><i></i><span>Agent Dial</span></div></nav>
+<main></main>
+<div id="toast" role="status"></div>
+<div id="wait" hidden><b id="wait-title"></b><p id="wait-text"></p></div>
+<script>
+'use strict';
+const key = location.hash.slice(1), $ = q => document.querySelector(q);
+let state = null, waiting = false, leaving = null;     // leaving: the run that is restarting
+const watchers = [];
+
+// -- small helpers
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {}))
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k in el && k !== 'list') el[k] = v; else if (v != null) el.setAttribute(k, v);
+  el.append(...kids.flat().filter(k => k != null));
+  return el;
+}
+const ICONS = {
+  apps: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', dial: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v4',
+  voice: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3', general: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  terminal: 'M5 7l5 5-5 5M13 17h6', chat: 'M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z',
+  spark: 'M12 4v16M5 8l14 8M19 8L5 16', braces: 'M9 4H7a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h2M15 4h2a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-2',
+  server: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', plus: 'M12 5v14M5 12h14', house: 'M4 11l8-7 8 7v9h-6v-5h-4v5H4z',
+  wifi: 'M3 9a13 13 0 0 1 18 0M6 12.5a8.500 8.500 0 0 1 12 0M9 16a4.200 4.200 0 0 1 6 0M12 19.500h.01', down: 'M6 9l6 6 6-6'
+};
+function icon(name) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', ICONS[name]); s.append(p); return s;
+}
+function toast(text) {
+  const t = $('#toast'); t.textContent = text; t.classList.add('up');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('up'), 4000);
+}
+function cover(title, text, gone) {
+  waiting = !!title; $('#wait').hidden = !title;
+  document.title = gone ? 'Agent Dial (not running)' : 'Agent Dial';      // launching looks for the working one by its title
+  $('#wait-title').textContent = title || ''; $('#wait-text').textContent = text || '';
+}
+// Run now and whenever this part of the state changes; keeps the focus where it was.
+function live(pick, draw, redo) {
+  let before;
+  watchers.push(again => {
+    const part = pick(state), text = JSON.stringify(part);
+    if (text === before && !(again && redo)) return;
+    before = text;
+    const at = document.activeElement?.id;
+    draw(part);
+    if (at && document.activeElement?.id !== at) document.getElementById(at)?.focus();
+  });
+}
+function take(next) { state = next; for (const w of watchers) w(); }
+
+async function call(action, args) {
+  let r;
+  try { r = await fetch('/api/' + action, {method: 'POST', headers: {'X-Key': key, 'Content-Type': 'application/json'}, body: JSON.stringify(args || {})}); }
+  catch { throw Object.assign(new Error('Agent Dial is not running.'), {gone: true}); }
+  const d = await r.json();
+  if (!r.ok) throw Object.assign(new Error(d.error), {old: r.status === 403});
+  if (d.out === 'restarting') leaving = {run: state.run, at: Date.now()}, cover('Applying', 'Agent Dial restarts to use this. It takes a few seconds.');
+  else if (d.state) take(d.state);
+  return d.out;
+}
+const act = (action, args) => call(action, args).then(o => { if (typeof o === 'string' && o !== 'restarting') toast(o); return o; }, e => { toast(e.message); if (state) for (const w of watchers) w(true); });      // put a refused switch back
+// A button that shows what came of it beside itself.
+function doer(text, said, busy, run, main) {
+  const b = h('button', {className: 'btn' + (main ? ' main' : ''), type: 'button', onclick: async () => {
+    b.disabled = true; said.className = 'said'; said.textContent = busy;
+    try { const o = await run(); said.className = 'said good'; said.textContent = typeof o === 'string' && o !== 'restarting' ? o : ''; }
+    catch (e) { said.className = 'said bad'; said.textContent = e.message; }
+    b.disabled = false;
+  }}, text);
+  return b;
+}
+const said = () => h('span', {className: 'said', role: 'status'});
+let ids = 0;
+function field(label, props) {
+  const id = 'f' + ++ids, box = props instanceof Element ? props : h('input', {className: 'text', autocomplete: 'off', spellcheck: false, ...props});
+  box.id = id;
+  return {box, parts: [h('label', {htmlFor: id}, label), box]};
+}
+const steps = (...s) => h('ol', null, s.map(x => h('li', null, h('span', null, x))));
+const code = t => h('code', null, t);
+const status = (s, text) => [h('i', {className: 'dot ' + s}), text];
+function row(name, title, small, ...controls) {
+  return h('div', {className: 'row'}, name && h('div', {className: 'tile'}, icon(name)),
+    h('div', {className: 'what'}, h('b', null, title), small instanceof Element ? small : small && h('small', null, small)),
+    h('div', {className: 'do'}, controls));
+}
+// A row that opens to show its setup.
+function opens(name, title, small, controls, body) {
+  const inner = h('div', {className: 'open', id: 'o' + ++ids, hidden: true}, body);
+  const b = h('button', {className: 'btn quiet more', type: 'button', 'aria-label': title + ' setup', 'aria-expanded': 'false', 'aria-controls': inner.id,
+    onclick: () => { inner.hidden = !inner.hidden; b.setAttribute('aria-expanded', !inner.hidden); }}, icon('down'));
+  const r = row(name, title, small, controls, b);
+  return {parts: [r, inner], toggle: b};
+}
+
+// -- settings: how each one is drawn follows from its choices
+const ABOUT = {
+  chimes: 'Chimes on this PC when an agent finishes or needs you',
+  usage_warning: 'When a plan limit is nearly used up', confirm_before_send: 'Show what you said before sending it',
+  whisper_model: 'Speech is turned into text on this PC', home_after_s: 'When a page is left untouched',
+  rotation: 'Turn the picture to suit your stand', mascot: 'Acts out what the chosen agent is doing',
+  lights_off: 'Dims the screen and turns the small lights off', sleep_after_absent_s: 'Uses the presence sensor', start_with_windows: ''
+};
+const PLACE = {home_after_s: 'dial', mascot: 'dial', rotation: 'dial', lights_off: 'dial', sleep_after_absent_s: 'dial',
+  confirm_before_send: 'voice', microphone: 'voice', whisper_model: 'voice', apps: 'none'};
+const short = t => t.replace(' degrees', '\u00b0');
+function control(s) {
+  const id = 's-' + s.key, set = text => act('change', {key: s.key, text}), {options: o} = s;
+  if (o.length === 2 && o[0] === 'On' && o[1] === 'Off')
+    return h('input', {type: 'checkbox', className: 'switch', id, role: 'switch', checked: s.now === 'On', 'aria-label': s.label, onchange: e => set(e.target.checked ? 'On' : 'Off')});
+  if (s.key !== 'microphone' && o.length <= 4 && o.map(short).join('').length < 40)
+    return h('div', {className: 'seg', role: 'radiogroup', 'aria-label': s.label}, o.map((t, i) => h('label', null,
+      h('input', {type: 'radio', name: id, id: id + i, checked: t === s.now, onchange: () => set(t)}), short(t))));
+  return h('select', {id, 'aria-label': s.label, onchange: e => set(e.target.value)}, o.map(t => h('option', {value: t, selected: t === s.now}, t)));
+}
+// The mascot: a switch, and a picture of each style while it is on.
+const FACE = '<rect x="8" y="17" width="32" height="21" rx="10"/><path d="M18 26v3M30 26v3"/>';
+const LOOKS = {
+  Robot: FACE + '<path d="M24 17v-6"/><circle cx="24" cy="9" r="2"/>', Cat: FACE + '<path d="M10 21l2-12 8 8M38 21l-2-12-8 8M4 29l6 1M44 29l-6 1"/>',
+  Bunny: FACE + '<rect x="13" y="4" width="7" height="13" rx="3.500"/><rect x="28" y="4" width="7" height="13" rx="3.500"/>',
+  Ghost: '<path d="M10 40V22a14 14 0 0 1 28 0v18l-4.700-3-4.600 3-4.700-3-4.600 3-4.700-3zM19 22v3M29 22v3"/>'
+};
+let lastLook = 'Robot';
+function mascot(s) {
+  const on = s.now !== 'Off', set = text => act('change', {key: s.key, text});
+  if (on) lastLook = s.now;
+  const top = row(null, s.label, ABOUT[s.key], h('input', {type: 'checkbox', className: 'switch', role: 'switch', id: 's-mascot', checked: on, 'aria-label': s.label,
+    onchange: e => set(e.target.checked ? lastLook : 'Off')}));
+  if (!on) return [top];
+  return [top, h('div', {className: 'looks', role: 'radiogroup', 'aria-label': 'Mascot style'}, s.options.slice(1).map(t => {
+    const pic = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    pic.setAttribute('viewBox', '0 0 48 44'); pic.setAttribute('aria-hidden', 'true'); pic.innerHTML = LOOKS[t] || FACE;
+    return h('label', null, h('input', {type: 'radio', name: 'look', id: 'look-' + t, checked: t === s.now, onchange: () => set(t)}), pic, t);
+  }))];
+}
+function settings(place, ...before) {
+  const card = h('div', {className: 'card'});
+  live(s => s.settings.filter(x => (PLACE[x.key] || 'general') === place), list =>
+    card.replaceChildren(...before, ...list.flatMap(s => s.key === 'mascot' ? mascot(s) : [row(null, s.label, ABOUT[s.key], control(s))])), true);
+  return card;
+}
+
+// -- pages
+function apps() {
+  const app = (id, title, name, body) => {
+    const small = h('small'), on = h('input', {type: 'checkbox', className: 'switch', role: 'switch', id: 'show-' + id, 'aria-label': 'Show ' + title + ' agents',
+      onchange: e => act('show', {name: id, on: e.target.checked})});
+    live(s => s.apps[id], a => { on.checked = a.shown; small.replaceChildren(...status(a.state, a.text)); }, true);
+    return opens(name, title, small, on, body).parts;
+  };
+  // T3 Code
+  const linkSaid = said(), addSaid = said(), links = h('p');
+  const connect = h('button', {className: 'btn main', type: 'button', onclick: async () => {
+    if (state.t3.on) { await act('t3_disconnect'); linkSaid.textContent = ''; return; }
+    connect.disabled = true; linkSaid.className = 'said'; linkSaid.textContent = 'Waiting for you to approve it in the browser...';
+    try { linkSaid.textContent = await call('t3_connect'); linkSaid.className = 'said good'; }
+    catch (e) { linkSaid.textContent = e.message; linkSaid.className = 'said bad'; }
+    connect.disabled = false;
+  }});
+  live(s => s.t3, t => { connect.textContent = t.on ? 'Disconnect' : 'Connect'; connect.classList.toggle('main', !t.on);
+    links.textContent = t.on ? 'Connected: ' + t.text : ''; links.hidden = !t.on; });
+  const url = field('Address', {placeholder: 'http://...'}), pair = field('Pairing code', {type: 'password'});
+  const access = field('Agents may', h('select', null, [['Read only', 'read-only'], ['Ask before acting', 'approval-required'], ['Edit files freely', 'auto-accept-edits'], ['Auto', 'auto'], ['Full access', 'full-access']].map(([t, v]) => h('option', {value: v}, t))));
+  const add = doer('Link machine', addSaid, 'Linking...', async () => { const c = pair.box.value; pair.box.value = ''; return call('t3_add', {url: url.box.value, code: c, access: access.box.value}); });
+  // Codex
+  const codexSaid = said(), codexOn = doer('Connect', codexSaid, 'Adding...', () => call('codex_connect'), true);
+  const codexOff = h('button', {className: 'btn', type: 'button', onclick: () => { codexSaid.textContent = ''; act('codex_disconnect'); }}, 'Disconnect');
+  live(s => s.codex, on => { codexOn.hidden = on; codexOff.hidden = !on; });
+  // machines
+  const machines = h('div', {className: 'card'}), host = h('input', {className: 'text', placeholder: 'name@machine', 'aria-label': 'Machine', autocomplete: 'off', spellcheck: false}), hostSaid = said();
+  const more = opens('plus', 'Add a machine', 'Over SSH, using your own key', [], [
+    steps(['If you have no key yet, run ', code('ssh-keygen -t ed25519'), ' in a terminal.'],
+      ['Add the contents of ', code('.ssh\\id_ed25519.pub'), ' to ', code('.ssh/authorized_keys'), ' on the machine.'],
+      ['Connect once with ', code('ssh name@machine'), ' and accept its fingerprint.'], 'Enter the same name@machine here.'),
+    h('div', {className: 'act', style: 'flex-wrap:nowrap'}, host, doer('Check and add', hostSaid, 'Checking...', () => call('add_machine', {host: host.value}), true)), h('p', {style: 'margin:8px 0 0'}, hostSaid)]);
+  live(s => s.machines, list => machines.replaceChildren(...list.map(m => row('server', m.host, h('small', null, status(m.state, m.text)),
+    h('button', {className: 'btn quiet', type: 'button', 'aria-label': 'Remove ' + m.host, onclick: () => act('remove_machine', {host: m.host})}, 'Remove'))), ...more.parts));
+  // Home Assistant
+  const small = h('small'), haSaid = said(), addr = field('Address', {placeholder: 'http://192.168.1.5:8123'}), token = field('Token', {type: 'password'});
+  const light = field('Light', h('select')), printer = field('Printer', h('select'));
+  const op = h('input', {type: 'checkbox', onchange: () => opForm.hidden = !op.checked});
+  const opHost = field('SSH machine', {}), opVault = field('Vault', {}), opItem = field('Item', {});
+  const opForm = h('div', {className: 'form', hidden: true}, opHost.parts, opVault.parts, opItem.parts);
+  const cfg = () => ({url: addr.box.value, light: light.box.value, printer: printer.box.value, token_host: op.checked ? opHost.box.value : '', token_vault: op.checked ? opVault.box.value : '', token_item: op.checked ? opItem.box.value : ''});
+  const fill = (box, list, now) => { const all = [['', 'None'], ...list]; if (now && !all.some(x => x[0] === now)) all.push([now, now]);
+    box.replaceChildren(...all.map(([v, t]) => h('option', {value: v, selected: v === now}, t))); };
+  const test = doer('Test', haSaid, 'Trying...', async () => { const f = await call('test_home', {cfg: cfg(), token: token.box.value});
+    fill(light.box, f.lights, light.box.value); fill(printer.box, f.printers, printer.box.value);
+    return `Connected. Choose from ${f.lights.length} light${f.lights.length === 1 ? '' : 's'} and ${f.printers.length} printer${f.printers.length === 1 ? '' : 's'}.`; });
+  const save = doer('Save', haSaid, 'Saving...', () => call('save_home', {cfg: cfg(), token: token.box.value}), true);
+  const off = h('button', {className: 'btn quiet', type: 'button', onclick: () => act('remove_home')}, 'Disconnect');
+  live(s => [s.home.set, s.home.on], ([set, on]) => { off.hidden = !set; small.replaceChildren(...status(set ? on ? 'on' : 'off' : '', set ? on ? 'Connected' : 'Not reachable, or the token is missing' : 'Lights and 3D printer')); });
+  live(s => [s.home.cfg, s.home.token], ([c, kept]) => { addr.box.value = c.url || ''; fill(light.box, [], c.light || ''); fill(printer.box, [], c.printer || '');
+    opHost.box.value = c.token_host || ''; opVault.box.value = c.token_vault || ''; opItem.box.value = c.token_item || ''; op.checked = !!c.token_host; opForm.hidden = !op.checked;
+    token.box.placeholder = kept ? 'Saved. Leave empty to keep it.' : c.token_host ? 'Read from 1Password' : ''; });
+  const home = opens('house', 'Home Assistant', small, [], [
+    steps('In Home Assistant, open your profile, then Security.', 'Under Long-lived access tokens, create one named Agent Dial and copy it.', 'Enter it here, press Test, then choose a light and printer.'),
+    h('div', {className: 'form'}, addr.parts, token.parts, light.parts, printer.parts),
+    h('label', {className: 'check'}, op, 'Read the token from 1Password on another machine'), opForm,
+    h('p', {style: 'margin-top:12px'}, 'A token entered here is encrypted with your Windows account and stays on this PC.'),
+    h('div', {className: 'act'}, save, test, off, haSaid)]).parts;
+
+  const hello = h('div', {className: 'card hello', hidden: true}, h('b', null, 'Welcome to Agent Dial'), h('p', null, 'Apps on this PC are found by themselves. Open a row to connect more; all of it is optional.'));
+  live(s => s.first, f => hello.hidden = !f);
+  return [h('h1', null, 'Apps'), h('p', null, 'Choose whose agents show on the dial, and where they run.'), hello,
+    h('div', {className: 'card'},
+      app('herdr', 'Herdr', 'terminal', [h('h3', null, 'On this PC'), h('p', null, 'Nothing to set up. Install Herdr and start your agents in it, then restart Agent Dial.'),
+        h('h3', null, 'On other machines'), h('p', {style: 'margin:0'}, 'Install Herdr there, then add the machine below. Its agents show while they are working or need you.')]),
+      app('t3', 'T3 Code', 'chat', [h('h3', null, 'On this PC'), h('p', null, 'Nothing to set up. Open T3 Code once and its threads appear.'),
+        h('h3', null, 'Mark done, and linked machines'), h('p', null, 'Approve Agent Dial in the browser. The dial can then settle threads, and threads from every machine linked to T3 Code show too. It may read threads, send to them and settle them.'),
+        links, h('div', {className: 'act'}, connect, linkSaid),
+        h('h3', null, 'Link another machine'), steps(['On that machine, run ', code('t3 pair'), '.'], 'Enter the address and code it shows, within five minutes.'),
+        h('div', {className: 'form'}, url.parts, pair.parts, access.parts),
+        h('p', null, 'This is a T3 Code link, so your agents on this PC can use it too. Sending from the dial needs at least the access the thread itself has.'), h('div', {className: 'act'}, add, addSaid)]),
+      app('claude', 'Claude Code', 'spark', [h('h3', null, 'On this PC'), h('p', null, 'Nothing to set up. Sessions in the Claude desktop app or a terminal appear while they are open.'),
+        h('h3', null, 'What the dial can do'), h('p', {style: 'margin:0'}, 'Show its status and last reply, and bring its window forward. What you say is typed into that window for you to send, so check that the right chat is open.')]),
+      app('codex', 'Codex', 'braces', [h('h3', null, 'On this PC'), steps('Press Connect. It adds a few hooks to Codex\u2019s settings and leaves the rest alone.',
+          ['In the Codex app, open Settings, then Hooks, and trust them. In a terminal, use ', code('/hooks'), '.'], 'Start a new session. It appears on the dial from its first prompt.'),
+        h('div', {className: 'act'}, codexOn, codexOff, codexSaid),
+        h('h3', null, 'What the dial can do'), h('p', {style: 'margin:0'}, 'The same as for Claude Code: status, last reply, and typing into its window.')])),
+    h('p', {className: 'note'}, 'Sessions inside Herdr or T3 Code are listed there, never twice. Any other agent appears through Herdr.'),
+    h('h2', null, 'Other machines'), machines, h('h2', null, 'Smart home'), h('div', {className: 'card'}, home)];
+}
+
+function dial() {
+  const count = h('b'), word = h('span'), face = h('div', {className: 'face', role: 'img'}, count, word), title = h('h3'), text = h('p');
+  const reset = h('button', {className: 'btn', type: 'button', onclick: () => act('reset_dial')}, 'Restart the dial');
+  live(s => [s.link, s.agents], ([link, a]) => {
+    const [n, w, c] = a['need you'] ? [a['need you'], a['need you'] === 1 ? 'needs you' : 'need you', '#ffa51f'] : a.working ? [a.working, 'working', '#3b9eff'] : a.done ? [a.done, 'done', '#35d07f'] : [a.idle, 'idle', '#52525b'];
+    count.textContent = link ? n : '\u2013'; word.textContent = link ? w : 'offline'; face.style.setProperty('--hue', link ? c : '#333338');
+    face.setAttribute('aria-label', link ? `${n} ${w}` : 'offline');
+    title.textContent = link ? 'Connected over ' + link : 'Dial not found';
+    const parts = Object.entries(a).filter(([, v]) => v).map(([k, v]) => `${v} ${k === 'need you' && v === 1 ? 'needs you' : k}`);
+    text.textContent = link ? parts.join(', ') || 'No agents right now' : 'Plug it in by USB; it is found by itself.'; reset.hidden = link !== 'USB'; });
+  const out = h('small'), range = h('input', {type: 'range', min: 5, max: 100, step: 5, id: 'bright', 'aria-label': 'Brightness', oninput: () => out.textContent = range.value + '%', onchange: () => act('brightness', {percent: +range.value})});
+  live(s => s.brightness, b => { if (!range.matches(':active')) { range.value = b; out.textContent = b + '%'; } });
+  const net = field('Network', {}), pass = field('Password', {type: 'password'}), wifiSaid = said();
+  const send = (name, busy) => async () => { const p = pass.box.value; pass.box.value = ''; return call('wifi', {name, password: p}); };
+  const wifi = opens('wifi', 'Wi-Fi', 'Use the dial without its cable', [], [
+    steps('Leave the dial plugged in for this.', 'Enter a 2.4 GHz network that this PC is on too.', 'Send it and unplug USB. The top of this page then says Connected over Wi-Fi.'),
+    h('div', {className: 'form'}, net.parts, pass.parts),
+    h('div', {className: 'act'}, doer('Send to dial', wifiSaid, 'Sending...', () => { if (!net.box.value.trim()) throw new Error('Enter the network name.'); return send(net.box.value)(); }, true),
+      doer('Forget Wi-Fi', wifiSaid, 'Sending...', () => send('')()), wifiSaid)]).parts;
+  return [h('h1', null, 'Dial'), h('p', null, 'The screen on your desk and how it behaves.'),
+    h('div', {className: 'card'}, h('div', {className: 'hero'}, face, h('div', null, title, text, reset))),
+    h('h2', null, 'Screen and behavior'), settings('dial', row(null, 'Brightness', out, range)),
+    h('h2', null, 'Connection'), h('div', {className: 'card'}, wifi)];
+}
+
+function voice() {
+  const box = h('textarea', {rows: 7, 'aria-label': 'Quick prompts, one per line', spellcheck: false}), ok = said();
+  live(s => s.prompts, p => box.value = p.join('\n'));
+  return [h('h1', null, 'Voice and prompts'), h('p', null, 'Hold the knob to talk to an agent, or pick a prompt.'), settings('voice'),
+    h('h2', null, 'Quick prompts'), box, h('p', {className: 'note', style: 'margin-bottom:12px'}, 'One per line, up to 12.'),
+    h('div', {className: 'act'}, doer('Save prompts', ok, 'Saving...', () => call('prompts', {text: box.value}), true), ok)];
+}
+
+function general() {
+  const b = (t, a) => h('button', {className: 'btn', type: 'button', onclick: () => act(a)}, t);
+  return [h('h1', null, 'General'), h('p', null, 'Alerts and the program itself.'), settings('general'), h('h2', null, 'Troubleshooting'),
+    h('div', {className: 'card'}, row(null, 'Log', 'What Agent Dial has been doing. Prompts are not recorded.', b('Open', 'open_log')),
+      row(null, 'Settings folder', 'Everything on these pages, as files', b('Open', 'open_folder')),
+      row(null, 'Restart Agent Dial', 'Auto-approve turns off when it restarts', b('Restart', 'restart')))];
+}
+
+// -- put together
+const pages = {apps: ['Apps', apps], dial: ['Dial', dial], voice: ['Voice and prompts', voice], general: ['General', general]}, made = {};
+function go(name) {
+  for (const [n, p] of Object.entries(made)) { p.section.hidden = n !== name; p.button.toggleAttribute('aria-current', false); if (n === name) p.button.setAttribute('aria-current', 'page'); }
+  $('main').scrollTop = 0;
+}
+for (const [n, [title, build]] of Object.entries(pages)) {
+  made[n] = {section: h('section', null, build()), button: h('button', {type: 'button', onclick: () => go(n)}, icon(n), h('span', null, title))};
+  $('nav').append(made[n].button); $('main').append(made[n].section);
+}
+const foot = h('div', {className: 'foot', role: 'status'}); $('nav').append(foot);
+live(s => s.link, l => foot.replaceChildren(...status(l ? 'on' : 'off', l ? 'Dial on ' + l : 'Dial not found')));
+go('apps');
+
+async function poll() {
+  try {
+    await call('state');
+    if (leaving && leaving.run !== state.run) leaving = null;
+    if (waiting && !leaving) cover();
+  }
+  catch (e) {
+    if (e.old) cover('This window is out of date', e.message, true);
+    else if (!waiting || leaving && Date.now() - leaving.at > 30000) leaving = null, cover('Agent Dial is not running', 'Start it from the Start menu. This window then carries on by itself.', true);
+  }
+  setTimeout(poll, waiting ? 700 : 2000);
+}
+poll();
+</script>
+</html>

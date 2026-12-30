@@ -1,0 +1,7 @@
+.venv/
+tools/
+build/
+__pycache__/
+*.log
+state.json
+dist/
