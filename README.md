@@ -8,6 +8,9 @@ replies, answer their questions and send them voice prompts from it. It works wi
 
 It uses an off-the-shelf display and a stand you can 3D print, and it's meant to cost less than a ready-made controller.
 
+Read [how it was built](https://amorphous.work/experiments/agent-dial/) on Amorphous Work, with a 3D model of each version of
+the stand.
+
 ## What you need
 
 - A PC with Windows 10 or 11 (64-bit)
