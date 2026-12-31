@@ -188,8 +188,15 @@ start of the request.
 Agent Dial can control one light, or light group, and follow one Bambu Lab printer. Set them up under Apps, Home Assistant,
 where you also enter an access token.
 
-The token is encrypted with your Windows account. You can also have it read from 1Password on another machine, and then it
-isn't saved to disk. If your Home Assistant address starts with `http://`, the token crosses your network unencrypted.
+There are two ways to give it the token:
+
+- **Paste it into the app.** It's saved on your PC, encrypted with your Windows account.
+- **Read it with the [1Password CLI](https://developer.1password.com/docs/cli/).** Agent Dial runs `op` over SSH on another
+  machine, so the CLI has to be installed and signed in there. Tick "Read the token from 1Password on another machine", then
+  enter the SSH machine, vault and item. The token has to be in the item's `credential` field. Agent Dial only keeps it in
+  memory.
+
+If your Home Assistant address starts with `http://`, the token crosses your network unencrypted either way.
 
 The Print page appears when a print starts, and the dial nudges you when it pauses, fails or finishes. It can't control the
 printer.
