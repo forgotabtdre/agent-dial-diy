@@ -11,7 +11,7 @@
 #include "secure_link.h"
 #include "usb_port.h"
 
-#define FW_VERSION "agent-dial 5.11"
+#define FW_VERSION "agent-dial 5.12"
 
 // Pins from Elecrow's RotaryScreen_1_46 factory source.
 static constexpr int PIN_LCD_PWR_A = 1, PIN_LCD_PWR_B = 2, PIN_LED_PWR = 17;
@@ -212,12 +212,12 @@ static uint8_t knobPhase() {  // 0 to 3 clockwise; even is a rest
   return a ? (b ? 2 : 1) : (b ? 3 : 0);
 }
 static volatile uint32_t knobSteps = 0;
+static uint8_t knobLast = 0;  // set before the interrupts start: from the wrong rest, the first click would be lost
 void ARDUINO_ISR_ATTR knobMoved() {
-  static uint8_t last = 0;
   static int8_t moved = 0, way = 1;
-  uint8_t now = knobPhase(), by = (now - last) & 3;
+  uint8_t now = knobPhase(), by = (now - knobLast) & 3;
   if (!by) return;
-  last = now;
+  knobLast = now;
   if (by != 2) way = by == 1 ? 1 : -1;
   moved += by == 2 ? 2 * way : way;  // 2: a phase was missed, so it went on the same way
   if (now & 1) return;
@@ -845,6 +845,7 @@ void setup() {
 
   state = xSemaphoreCreateMutex();
   events = xQueueCreate(32, sizeof(Event));
+  knobLast = knobPhase();
   attachInterrupt(PIN_ENC_A, knobMoved, CHANGE);
   attachInterrupt(PIN_ENC_B, knobMoved, CHANGE);
   xTaskCreatePinnedToCore(inputTask, "input", 3072, nullptr, 3, nullptr, 0);

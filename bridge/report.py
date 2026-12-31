@@ -10,7 +10,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 HIDDEN = "[hidden]"
-KNOWN = {"", "This PC", "this PC", "Herdr", "T3 Code", "Claude Code", "Codex", "connected", "not reachable", "USB", "Wi-Fi", "ON", "off",
+KNOWN = {"", "cw", "ccw", "down", "up", "hold", "click", "next", "prev", "online", "offline", "This PC", "this PC", "Herdr", "T3 Code", "Claude Code", "Codex", "connected", "not reachable", "USB", "Wi-Fi", "ON", "off",
          "keeping the dial's settings", "from scratch", "from Elecrow", "muted", "open, but it is silent",
          "base.en", "small.en", "medium.en", "robot", "cat", "bunny", "ghost"}
 PLAIN = re.compile(r"\d+(\.\d+)?|\d\d:\d\d|COM\d+|[A-Z][A-Za-z]*(Error|Exception|Expired|Timeout|Refused|Reset|Closed)")

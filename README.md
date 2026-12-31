@@ -293,7 +293,7 @@ Set-ExecutionPolicy -Scope Process Bypass   # lets this terminal run the scripts
 .\setup.ps1                      # once: build tools, about 8 GB on disk
 .\build.ps1 -Flash               # builds the firmware and writes it to the dial
 .\start.ps1                      # runs the app from source
-.\package.ps1 -Version 0.3.1     # builds the installer into dist
+.\package.ps1 -Version 0.3.2     # builds the installer into dist
 ```
 
 - Quit Agent Dial from the menu by the clock before you flash the dial or run `start.ps1`.
@@ -314,7 +314,7 @@ If the app can't write the firmware, you can do it yourself. This erases everyth
 4. Run this from the folder with the download, using your port and the file's version:
 
    ```powershell
-   py -m esptool --port COM3 --baud 921600 write-flash 0 agent-dial-firmware-0.3.1.bin
+   py -m esptool --port COM3 --baud 921600 write-flash 0 agent-dial-firmware-0.3.2.bin
    ```
 
 ## Go back to Elecrow's firmware

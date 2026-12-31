@@ -42,6 +42,8 @@ class Practice:
     def tried(self, what, event, now):
         if self.at == len(STEPS):
             return
+        if self.example and what == self.following():      # no need to wait for the example to end
+            self.advance()
         step, _, stay = STEPS[self.at]
         if step == "hold" and self.example and what == "press" and not self.sent:
             self.sent, self.until = True, now + 3          # pressing sends what was said
@@ -53,8 +55,15 @@ class Practice:
             self.example, self.until = True, now + stay    # turning or swiping on keeps it up
 
     def tick(self, now):
-        if self.example and now >= self.until:
-            self.at, self.example, self.sent = self.at + 1, False, False
+        holding = self.down is not None and now - self.down >= HOLD_S and self.following() == "hold"
+        if self.example and (now >= self.until or holding):
+            self.advance()
+
+    def following(self):
+        return STEPS[self.at + 1][0] if self.at + 1 < len(STEPS) else ""
+
+    def advance(self):
+        self.at, self.example, self.sent = self.at + 1, False, False
 
     def frame(self, now):
         """What to change in the dial's usual frame."""

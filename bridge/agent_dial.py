@@ -1881,6 +1881,8 @@ class App:
         if self.lesson and handler or self.lesson and msg.get("e") == "held":
             self.used_at = time.time()
             self.lesson.event(msg["e"], self.used_at)
+            if msg["e"] != "held":
+                log.info("practice: %s", msg["e"])
         elif handler:
             self.used_at = time.time()
             handler()
@@ -2040,6 +2042,7 @@ def main():
     ap.add_argument("--check", action="store_true", help="log what works and exit")
     ap.add_argument("--wifi", action="store_true", help="put the dial on Wi-Fi")
     ap.add_argument("--wait", action="store_true", help=argparse.SUPPRESS)      # used by a restart
+    ap.add_argument("--open", action="store_true", help="also open the window, as the installer does")
     ap.add_argument("--restart", action="store_true", help="restart the running copy")
     ap.add_argument("--quit", action="store_true", help="stop the running copy")
     args = ap.parse_args()
@@ -2095,6 +2098,8 @@ def main():
     if first:                # nothing set up yet: show how
         save_config({})
         app.connect()
+    elif args.open:          # a window left open from before the update needs a moment to come back, and is then used again
+        threading.Timer(2, app.connect).start()
     try:
         app.run()
     except KeyboardInterrupt:

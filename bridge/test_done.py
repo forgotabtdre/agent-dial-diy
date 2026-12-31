@@ -176,6 +176,18 @@ assert shows(18)[0] == "sent" and "Swipe" in p.frame(22)["txt"]
 p.event("prev", 23)
 assert p.frame(23)["pg"] == agent_dial.VOLUME and shows(28) == ("reply", ["turn", "press", "hold", "swipe"])
 
+p = Practice()                                                       # the next action counts at once, during an example too
+p.event("cw", 1), p.event("cw", 1.5), p.event("down", 2), p.event("up", 2.1)
+assert shows(2.2) == ("reply", ["turn", "press"]) and "example" in p.frame(2.2)["txt"]
+p.event("down", 3)
+assert shows(3.2)[1] == ["turn", "press"] and shows(3.6)[0] == "listen"
+p.event("up", 5)
+assert shows(5) == ("confirm", ["turn", "press", "hold"])
+p.event("down", 5.5), p.event("up", 5.6)
+assert shows(5.6)[0] == "sent"
+p.event("next", 6)
+assert shows(6)[1] == ["turn", "press", "hold", "swipe"] and p.frame(6)["pg"] != agent_dial.AGENTS
+
 # The guide's microphone test opens a muted microphone, as holding the knob does, and mutes it again
 app, talked, agent_dial.TRY_S = dial("d"), [], 0
 

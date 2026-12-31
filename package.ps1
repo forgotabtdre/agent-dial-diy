@@ -1,5 +1,5 @@
 # Build dist\Agent-Dial-Setup-<version>.exe. Needs setup.ps1 once, and: winget install JRSoftware.InnoSetup
-param([string]$Version = '0.3.1')
+param([string]$Version = '0.3.2')
 $ErrorActionPreference = 'Stop'
 $python = "$PSScriptRoot\.venv\Scripts\python.exe"
 $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" |
