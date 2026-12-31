@@ -31,7 +31,8 @@ and the firmware for the dial. You can also [build them yourself](#build-from-so
 
 ### 1. Put the firmware on the dial
 
-This replaces Elecrow's firmware. You can [go back](#go-back-to-elecrows-firmware) later.
+This replaces Elecrow's firmware. You can [go back](#go-back-to-elecrows-firmware) later. It also erases anything saved on
+the dial, so if you're updating, you'll have to set up Wi-Fi again.
 
 1. Install [Python](https://www.python.org/downloads/), then run `py -m pip install esptool` in a terminal.
 2. Plug in the dial and find its port in Device Manager, under Ports. It looks like `COM3`.
@@ -170,8 +171,8 @@ last time T3 Code checked, and the page tells you when they're old.
 
 ## Auto-approve
 
-Auto-approve answers "Yes" to Claude Code's permission prompts for you. It only works for sessions running in Herdr. **It's a word filter, not a sandbox. A
-harmless-looking script can still do harm.**
+Auto-approve answers "Yes" to Claude Code's permission prompts for you. It only works for sessions
+running in Herdr. **It's a word filter, not a sandbox. A harmless-looking script can still do harm.**
 
 It's off for every agent. You turn it on for one agent at a time in the menu by the clock, and it asks you to confirm. It
 turns off again when you switch it off, when the agent disappears or loses its connection, and when Agent Dial restarts.
@@ -253,7 +254,8 @@ You need Python, Git and arduino-cli (`winget install ArduinoSA.CLI`). To build 
 (`winget install JRSoftware.InnoSetup`).
 
 ```powershell
-.\setup.ps1                      # once: downloads about 6 GB of build tools
+Set-ExecutionPolicy -Scope Process Bypass   # lets this terminal run the scripts
+.\setup.ps1                      # once: build tools, about 8 GB on disk
 .\build.ps1 -Flash               # builds the firmware and writes it to the dial
 .\start.ps1                      # runs the app from source
 .\package.ps1 -Version 0.1.0     # builds the installer into dist
