@@ -11,7 +11,7 @@
 #include "secure_link.h"
 #include "usb_port.h"
 
-#define FW_VERSION "agent-dial 5.10"
+#define FW_VERSION "agent-dial 5.11"
 
 // Pins from Elecrow's RotaryScreen_1_46 factory source.
 static constexpr int PIN_LCD_PWR_A = 1, PIN_LCD_PWR_B = 2, PIN_LED_PWR = 17;
@@ -108,7 +108,7 @@ struct {
 } job;
 int dotCount = 4, dotIndex = 0;
 int page = 0, volume = 0, brightness = 60, choice = 0, optionCount = 0;
-bool speakerMuted = false, micMuted = false, lightsOff = false, dimmed = false, clipped = false;
+bool speakerMuted = false, micMuted = false, lightsOff = false, dimmed = false, clipped = false, plain = false;  // plain: no reminders on a reply
 String options[8];
 uint32_t absentAfter = 60000, lastInput = 0, wakeUntil = 0;
 uint32_t lastRx = 0, frames = 0;
@@ -430,6 +430,7 @@ void handleLine(const String &line, bool viaWifi) {
     brightness = constrain((int)(doc["bl"] | 60), 5, 100);
     choice = doc["ci"] | 0;
     clipped = doc["clip"] | false;
+    plain = doc["plain"] | false;
     optionCount = 0;
     for (JsonVariant o : doc["opt"].as<JsonArray>())
       if (optionCount < 8) options[optionCount++] = o.as<String>();
@@ -452,8 +453,8 @@ void readLink() {
   if (secure.length()) handleLine(secure, true);
 }
 
-static void wrapped(const String &s, int y, int maxW, int maxLines, const hud::Face &face = hud::M, int pitch = 29) {
-  auto put = [&](const String &l, int row) { hud::write(l, CX, y + pitch * row, face, hud::WHITE); };
+// Breaks s into at most maxLines rows (up to 6) and returns how many it took.
+static int wrap(const String &s, String *rows, int maxW, int maxLines, const hud::Face &face) {
   String line;
   int start = 0, lines = 0;
   while (start < (int)s.length() && lines < maxLines) {
@@ -463,7 +464,7 @@ static void wrapped(const String &s, int y, int maxW, int maxLines, const hud::F
     String trial = line.length() ? line + " " + word : word;
     if (hud::width(trial, face) > maxW && line.length()) {
       bool last = lines == maxLines - 1;
-      put(last ? line + "..." : line, lines++);
+      rows[lines++] = last ? line + "..." : line;
       line = word;
     } else {
       line = trial;
@@ -471,7 +472,15 @@ static void wrapped(const String &s, int y, int maxW, int maxLines, const hud::F
     while (line.length() > 1 && hud::width(line, face) > maxW) line.remove(line.length() - 1);  // one very long word
     start = sp + 1;
   }
-  if (line.length() && lines < maxLines) put(line, lines);
+  if (line.length() && lines < maxLines) rows[lines++] = line;
+  return lines;
+}
+// From y down, or with centered, around it.
+static void wrapped(const String &s, int y, int maxW, int maxLines, const hud::Face &face = hud::M, int pitch = 29, bool centered = false) {
+  String rows[6];
+  int n = wrap(s, rows, maxW, maxLines, face);
+  if (centered) y -= pitch * (n - 1) / 2;
+  for (int i = 0; i < n; i++) hud::write(rows[i], CX, y + pitch * i, face, hud::WHITE);
 }
 
 // Small spaced capitals, closed up where the round screen is narrow.
@@ -668,14 +677,14 @@ void draw() {
       caps("Send to", 54, hud::DIM);
       hud::write(hud::fit(agents[selected].name, 222, hud::S), CX, 78, hud::S, rgb('p'));
     }
-    wrapped(text, 111, 270, 6, hud::M, 27);
+    wrapped(text, 178, 270, 6, hud::M, 27, true);
     controls("", "Send", 264);
     controls("Twice: cancel", "", 286);
   } else if (voice == "reply" && !optionCount) {
     if (agentCount) hud::write(hud::fit(agents[selected].name, 190, hud::S), CX, 58, hud::S, hud::ICE);
-    wrapped(text, 98, 268, 6, hud::M, 29);
+    wrapped(text, 170, 268, 6, hud::M, 29, true);
     caps(replyPage, 266, hud::DIM);
-    controls("More", "Open", 290, reminding());
+    if (!plain) controls("More", "Open", 290, reminding());
   } else if (voice == "answer" || voice == "reply") {
     bool asked = voice == "answer";
     uint32_t c = asked ? rgb('b') : hud::ICE;
@@ -692,8 +701,10 @@ void draw() {
     controls("Choose", "Select", y == 172 ? 256 : 286);
   } else if (voice == "sent" || voice == "error") {
     bool ok = voice == "sent";
-    hud::tag(ok ? "SENT" : "PROBLEM", 116, ok ? rgb('d') : 0xFF4D5E, !ok);
-    wrapped(text, 168, 270, 3);
+    String rows[6];
+    int y = 154 - 29 * (max(1, wrap(text, rows, 270, 3, hud::M)) - 1) / 2;  // the two together sit in the middle
+    hud::tag(ok ? "SENT" : "PROBLEM", y, ok ? rgb('d') : 0xFF4D5E, !ok);
+    wrapped(text, y + 52, 270, 3);
   } else if (page == P_MIC) {
     hud::reactor(132, 52, t * 0.5f, micMuted ? 0xFF3B4E : 0x3DF08A, micMuted ? 0.1f : 0.7f);
     caps(micMuted ? "Mic muted" : "Mic on", 216, micMuted ? 0xFF7C87 : 0x3DF08A);

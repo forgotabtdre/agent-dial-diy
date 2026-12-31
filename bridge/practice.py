@@ -9,12 +9,12 @@ HOLD_S = 0.5
 AGENTS, VOLUME, USAGE = 0, 1, 7         # page ids shared with the firmware
 STEPS = (("turn", "Turn the knob to choose an agent.", 3.5),        # name, instruction, how long its example stays
          ("press", "Press the knob to read an agent's last reply.", 6),
-         ("hold", "Hold the knob and talk. Let go when you're done.", 9),
+         ("hold", "Hold the knob and talk. Let go to finish.", 9),
          ("swipe", "Swipe across the screen to change page.", 4))
-DONE = "That's it! The app shows what the light colors mean."
+DONE = "That's it! Now look at the app to see what the lights mean."
 FAKE = (("Fix the login page", "Claude Code", "b"), ("Write tests", "Codex", "w"), ("Update the docs", "T3 Code", "d"))
 REPLY = "This is an example reply. The work is finished, and all the tests pass."
-PROMPT = "This is an example. Your own words show up here."
+PROMPT = "This is an example. You'll see your own words here."
 PAGES = (AGENTS, USAGE, VOLUME)
 MEANS = {"cw": "turn", "ccw": "turn", "next": "swipe", "prev": "swipe", "click": "press"}
 
@@ -66,7 +66,7 @@ class Practice:
             return agents | {"v": "listen", "lvl": int(45 + 35 * math.sin(now * 9))}
         if not self.example:
             text, count = (STEPS[self.at][1], f"{self.at + 1} of {len(STEPS)}") if step else (DONE, "")
-            return agents | {"a": [["Practice", "", "i", 0, ""]], "sel": 0, "v": "reply", "txt": text, "rp": count}
+            return agents | {"a": [["Practice", "", "i", 0, ""]], "sel": 0, "v": "reply", "txt": text, "rp": count, "plain": True}
         if step == "press":
             return agents | {"v": "reply", "txt": REPLY, "rp": "Example"}
         if step == "hold":
