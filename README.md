@@ -1,14 +1,19 @@
 # Agent Dial
 
-> **AI-assisted, work in progress.** Expect rough edges and breaking changes, and read the code before you trust it, above
-> all auto-approve.
+> **This project is AI-assisted and still a work in progress.** Expect rough edges and breaking changes. Read
+> [how auto-approve works](#auto-approve) before you turn it on.
 
-An Elecrow CrowPanel 1.46" rotary display on your desk that shows what your coding agents are doing (Claude Code, Codex,
-Herdr and T3 Code) and sends them voice prompts.
+Agent Dial is a knob with a screen that sits on your desk and shows what your coding agents are doing. You can read their
+replies, answer their questions and send them voice prompts from it. It works with Claude Code, Codex, Herdr and T3 Code.
 
-The goal is an open source agent controller, from off-the-shelf parts and a 3D printer, for less than a ready-made one costs.
+It uses an off-the-shelf display and a stand you can 3D print, and it's meant to cost less than a ready-made controller.
 
-## Hardware
+## What you need
+
+- A PC with Windows 10 or 11 (64-bit)
+- An Elecrow CrowPanel 1.46" rotary display
+- A USB data cable
+- The [printed stand](stand/README.md), if you want one
 
 | Part | Details |
 | --- | --- |
@@ -19,223 +24,246 @@ The goal is an open source agent controller, from off-the-shelf parts and a 3D p
 | Lighting | RGB light ring |
 | Connection | USB, or 2.4 GHz Wi-Fi |
 
-Elecrow's [schematics, 3D files and factory firmware](https://github.com/Elecrow-RD/CrowPanel-1.46inch-HMI-ESP32-Rotary-Display).
+## Install
 
-## Build your own
+Download both files from the [latest release](https://github.com/forgotabtdre/agent-dial-diy/releases): the app installer
+and the firmware for the dial. You can also [build them yourself](#build-from-source).
 
-You need Windows 10 or 11, an Elecrow CrowPanel 1.46" ESP32-S3 rotary display and a USB data cable. The printed stand is
-optional: the STL files and print settings are in [`stand/`](stand/README.md).
+### 1. Put the firmware on the dial
 
-1. Install Python, Git and arduino-cli, then run `.\setup.ps1` once (about 6 GB of build tools).
-2. Plug in the dial and run `.\build.ps1 -Flash`. This replaces Elecrow's firmware; see the end of this page to go back.
-   If other ESP32 boards are plugged in, unplug them first, or put the dial's USB serial number in
-   `dial_serial` in `config.json`.
-3. Run `.\start.ps1`, or build an installer with `.\package.ps1`.
+This replaces Elecrow's firmware. You can [go back](#go-back-to-elecrows-firmware) later.
 
-## Controls
+1. Install [Python](https://www.python.org/downloads/), then run `py -m pip install esptool` in a terminal.
+2. Plug in the dial and find its port in Device Manager, under Ports. It looks like `COM3`.
+3. Run this from the folder with the download, using your port and the file's version:
 
-Swipe to change page: Agents, Print (only during a print), Usage limits, Lights, Volume.
-After 20 seconds untouched it returns to Agents, except from Print (`home_after_s`).
-Settings, brightness and muting the microphone are on the PC, in the app or the menu by the clock.
-Signs at the bottom say what works on each screen: a curved arrow for turning, a dot in a circle for pressing,
-side arrows for swiping. They and the page dots show for five seconds after the screen changes or you touch it. On
-Agents, the counts of agents that need you, are working or are done then take their place.
+   ```powershell
+   py -m esptool --port COM3 --baud 921600 write-flash 0 agent-dial-firmware-0.1.0.bin
+   ```
 
-| Action | Agents page | Other pages |
+### 2. Install the app
+
+Run `Agent-Dial-Setup-<version>.exe`. It doesn't need administrator rights. The installer isn't signed, so Windows may
+warn you about an unknown publisher.
+
+The app opens by itself the first time and finds the dial over USB. After that, open it from the Start menu or the ring
+icon by the clock. It downloads a speech model (about 500 MB) the first time.
+
+To uninstall it, use Windows Settings. Your settings folder, `%LOCALAPPDATA%\Agent Dial`, stays behind.
+
+## Use the dial
+
+| Action | On the Agents page | On other pages |
 | --- | --- | --- |
-| Turn, or tap a side | Choose an agent, or "Focused window" on this PC | Change the value |
-| Press the knob, or tap the middle | Show the agent's last reply; if it needs you, open its question | Mute or unmute; lights on or off; dismiss an ended print |
-| Hold the knob | Record from the PC microphone; release to transcribe | Same |
+| Turn, or tap a side | Choose an agent, or "Focused window" | Change the value |
+| Press the knob, or tap the middle | Read the agent's last reply, or open its question if it needs you | Mute the PC, switch the lights, or dismiss a finished print |
+| Hold the knob | Record a prompt, and release to transcribe it | Same |
+| Swipe | Change page | Change page |
 
-- **Microphone muted:** holding opens it for as long as you hold, then mutes it again. Wait for the listening screen, as
-  nothing before it is heard. This also works when the microphone is silent but Windows doesn't show it as muted, unless
-  another program is recording from it. Other programs
-  using that microphone, such as a call, hear you too while you hold.
-- **Transcript showing:** press to send (a long press counts too), turn two clicks or swipe to cancel.
-- **Reply showing:** turn to read on, press to open the agent's window, or hold the knob to answer it by voice.
-  After the last page come these. The knob goes round, so turning one click back from the first page ("< done") lands on
-  Mark done: press, one click back, press.
-  - Quick prompts: choose one and press to send it. On "Focused window", a press opens these directly
-    and types the one you pick.
-  - Stop agent (Herdr, while it works): asks before it acts.
-  - Close.
-  - Mark done, unless it is working: settles a T3 Code thread, which needs Connect under Apps, T3 Code. Any other agent
-    is only cleared from the dial, until it works or asks again or this program restarts.
-- **Model, effort and auto-approve** are in the menu by the clock. A new model or effort is used from the thread's next turn.
-- **Question showing:** turn to choose, press to pick, swipe to leave. It always starts on Cancel.
-  "More on screen" means the dial isn't showing all of it. Only numbered questions work;
-  the screen is checked again right before answering, so a changed question is never answered.
+The pages are Agents, Print (only during a print), Usage limits, Lights and Volume. Pages you haven't set up are hidden.
+After 20 seconds without a touch, the dial goes back to Agents, except from Print.
 
-Agents are named after what they're working on, when the program gives its terminal a title (Claude Code does);
-otherwise you see the terminal's or program's name. Beside the machine's name is "mic off" while the microphone is muted in Windows, how long the agent has been working or waiting, and in T3 Code how full
-its context is once that reaches 70% ("ctx 82%"). The reply screen always shows it. For Herdr, time counts from the first change seen since this program started.
+The screen shows the chosen agent in the color of its status. The light ring covers all your agents and shows whatever is
+most urgent: needs you, then working, then done.
 
-Ring and LED colours: blue is working, amber needs you, green is done, grey is idle, purple is the
-keyboard target (the focused window). The look lives in `firmware/agent_dial/hud.h`; its Lato lettering is
-generated by `firmware/make_fonts.py`.
-"Focused window" types the text into whatever window is active and never presses Enter.
+| Color | Meaning |
+| --- | --- |
+| Amber | Needs you |
+| Blue | Working |
+| Green | Done |
+| Gray | Idle (screen only) |
+| Purple | "Focused window" is chosen, or a prompt is ready to send |
+| Red | Recording |
 
-The mascot (`pet`, and `pet_style`: robot, cat, bunny or ghost) acts out what the chosen agent is doing: typing, waving when it needs you, happy when done,
-asleep when idle, in sunglasses while auto-approved. The PC chimes when an agent needs you (rising)
-or finishes (falling), except during `quiet_hours`. Both can be switched off in the app.
+The PC also chimes when an agent needs you (rising) or finishes (falling), except during quiet hours.
+
+Agents are named after what they're working on if their program sets a terminal title, as Claude Code does. Otherwise you
+see the name of the terminal or program. The mascot acts out what the agent is doing, and you can change or hide it in the
+app.
+
+### Send a prompt
+
+Hold the knob, wait for the listening screen, then talk. When you let go, the dial shows the text. Press to send it, or
+swipe or turn two clicks to cancel.
+
+If your microphone is muted, holding the knob unmutes it until you let go. Any other program using that microphone, such
+as a call, hears you too.
+
+"Focused window" types the text into whichever window is active on your PC. It never presses Enter.
+
+### Read a reply
+
+Turn to read on, press to open the agent's window, or hold the knob to answer by voice. After the last page you'll find:
+
+- **Quick prompts:** saved prompts you can send with a press.
+- **Stop agent:** for Herdr agents that are working. It asks first.
+- **Close**
+- **Mark done:** settles a T3 Code thread if you've [connected it](#t3-code). Other agents are only cleared from the dial,
+  until they work or ask something again.
+
+There's a shortcut for Mark done: from the first page, turn back one click and press.
+
+### Answer a question
+
+Turn to choose and press to pick. It always starts on Cancel. "More on screen" means the dial isn't showing the whole
+question.
+
+Only questions with numbered choices work. The dial checks the question again right before it answers, so if it has changed,
+nothing is sent.
+
+## Connect your agents
+
+Choose which agents show up on the Apps page in the app. Most need no setup.
+
+| | Status and replies | Sends prompts | Answers questions |
+| --- | --- | --- | --- |
+| Herdr | Yes | Yes | Yes |
+| T3 Code | Yes | Yes | Single multiple-choice questions |
+| Claude Code on its own | Yes | Types into its window | No |
+| Codex on its own | Yes | Types into its window | No |
+
+### Claude Code and Codex
+
+These are sessions in the Claude desktop app, the Codex app or a terminal. Sessions running inside Herdr or T3 Code are
+only listed there. Your prompt is typed into the session's window but not submitted, so check that the right chat is open.
+
+- **Claude Code** needs no setup. Sessions that have been idle for 12 hours are left out.
+- **Codex** support is experimental. Press Connect under Apps, Codex, then trust the new hooks in Codex under Settings,
+  Hooks, or with `/hooks`. This adds a marked block to `~/.codex/config.toml` and saves a copy of the original as
+  `config.toml.before-agent-dial`. Disconnect removes the block.
+
+### Herdr
+
+Agents are labeled with the machine they run on. If the Herdr window is closed, you only see agents that are working or
+need you. The same goes for agents on other machines. If you install Herdr after Agent Dial, restart Agent Dial.
+
+### T3 Code
+
+Open threads on this PC show up on their own, up to eight, with the busiest and newest first. Settled, snoozed, archived
+and subagent threads are left out. Amber means a thread is asking something, or that a run failed and you haven't looked
+at it yet.
+
+To settle threads from the dial, and to see threads from machines linked to T3 Code, press Connect under Apps, T3 Code.
+Then approve Agent Dial in the browser. It can read threads, send to them and settle them.
+
+Some things still have to be done in T3 Code itself: approvals, multi-select questions, and several questions at once.
+Pressing the knob opens a thread's project, not the thread. A prompt sent to a busy thread waits for its next turn.
+
+The **Usage limits** page shows how much of your plan is used and when it resets. It only appears if T3 Code has those
+numbers, and they can be out of date. The dial warns you once when a limit reaches 90%.
+
+Agent Dial reads T3 Code's database, so a T3 Code update could break it. If threads disappear after an update, check the
+log.
+
+### Agents on other machines
+
+You can add machines that run Herdr or T3 Code under Apps, Other machines. Agent Dial reads them over SSH, so
+`ssh <host>` has to work without asking for a password. For T3 Code, the machine also needs `python3` and `t3`.
 
 ## Auto-approve
 
-Off for every agent until you switch it on for one, in the menu by the clock, which asks first. It ends when you
-switch it off, when that agent disappears or its connection drops, and whenever this program restarts.
+Auto-approve answers "Yes" to Claude Code's permission prompts for you. It only works for sessions running in Herdr. **It's a word filter, not a sandbox. A
+harmless-looking script can still do harm.**
 
-While on, a Claude Code permission prompt is answered with a plain "Yes" (never "don't ask again") if
-the whole request is visible on screen and nothing in it looks risky: deleting, `git push` or `reset`,
-`sudo`, downloads, deploys, secrets, Claude's own settings and similar. Everything else still comes to
-you. The list is `RISKY` in `bridge/approve.py`; check changes with `python bridge/test_approve.py`.
+It's off for every agent. You turn it on for one agent at a time in the menu by the clock, and it asks you to confirm. It
+turns off again when you switch it off, when the agent disappears or loses its connection, and when Agent Dial restarts.
 
-It is a word filter, not a sandbox: a harmless-looking script can still do harm. Each approval is
-written to `agent-dial.log` with the start of the request.
+It only approves a request if all of it is visible on screen and nothing in it looks risky. Deleting, `git push`,
+`git reset`, `sudo`, downloads, deploys, secrets and changes to Claude's settings are all left for you. It never picks
+"don't ask again".
 
-## Herdr
-
-Agents in the Herdr desktop app are labelled with the machine they run on. Herdr keeps terminals
-running after its window closes, so with the app closed only agents that are working or need you are
-shown; idle and finished ones come back when you open it. Agents on `remotes` are only ever shown while
-they are working or need you.
-
-## T3 Code
-
-Each open thread in T3 Code on this PC is an entry labelled "T3 Code" (up to 8, busiest and newest
-first). Threads in T3 Code on a machine in `remotes` are labelled with its name too, such as "T3 Code - bridge" (and "Herdr - bridge").
-They are read over SSH, which needs `python3` and `t3` there.
-
-Threads on any other machine linked to T3 Code on this PC show too, labelled the same way with the link's name. For that,
-open the app, Apps, T3 Code, press Connect and approve Agent Dial in the browser (it may read threads, send to them and
-settle them). These are checked every 3 seconds. Sending works only if the link's access is at least the thread's own,
-and their model can't be changed from the dial. A machine that is also in `remotes` is read over SSH instead.
-
-Settled, snoozed, archived and subagent threads are left out. Green clears once you open the
-thread in T3 Code. Amber means it is asking something, or a run failed that you haven't looked at.
-
-- A single multiple-choice question can be answered on the dial. Approvals, multi-select and several
-  questions at once have to be answered in T3 Code.
-- Opening a thread opens its project in T3 Code; its `t3` command can't open one thread, nor one on another machine.
-- A prompt sent to a busy thread is queued as its next turn.
-
-Status is read, never written, from T3 Code's database, whose layout an update can change. If threads
-disappear after an update, look in `agent-dial.log`. Set `t3_code` to `false` to turn this off.
-
-**Usage limits** shows how much of your plan is used and when it resets; turn for the next limit. The
-figures are the last ones T3 Code fetched, so an older reading says its age. Only services that report limits
-appear (Claude does), and the page is hidden when none do. The menu by the clock lists them too.
-When a limit reaches 90%, the PC chimes, the dial nudges you and this page opens, once until it resets (`usage_warning`).
-
-## Claude Code and Codex on their own
-
-Sessions in the Claude desktop app, the Codex app or a plain terminal show too, unless Herdr or T3 Code already has
-them. The dial shows their status and last reply; pressing brings the window forward. What you say is typed into that
-window, never submitted, so check that the right chat is open. Their questions are answered on the PC.
-
-- Claude Code needs no setup. Sessions come from `claude agents --json`; the last reply from the session's transcript.
-  Sessions idle for 12 hours are left out.
-- Codex: press Connect under Apps, Codex, then trust the new hooks in Codex (Settings, Hooks, or `/hooks`). This adds a
-  marked block to `~/.codex/config.toml`, after copying it to `config.toml.before-agent-dial`. For each event
-  `codex-hook.ps1` leaves a small file with the start of your prompt or the last reply, deleted once read. Disconnect
-  removes the block.
+The full list is `RISKY` in [`bridge/approve.py`](bridge/approve.py). Each approval is written to `agent-dial.log` with the
+start of the request.
 
 ## Home Assistant
 
-`home_assistant` in `config.json` names one light (or light group) and one Bambu printer (its entity
-prefix). Set it to `null` to turn this off. The access token is entered under
-Apps, Home Assistant and kept in `secrets.json`, encrypted with your Windows account, or read from 1Password over SSH at start
-(`token_host`, `token_vault`, `token_item`) and held only in memory. It is sent to Home
-Assistant over plain HTTP on the local network, as `url` is `http://`.
+Agent Dial can control one light, or light group, and follow one Bambu Lab printer. Set them up under Apps, Home Assistant,
+where you also enter an access token.
 
-The print view appears when a print starts and nudges you when it pauses, fails or finishes. It is
-read-only. A finished print stays until you press the knob, or for 30 minutes.
+The token is encrypted with your Windows account. You can also have it read from 1Password on another machine, and then it
+isn't saved to disk. If your Home Assistant address starts with `http://`, the token crosses your network unencrypted.
+
+The Print page appears when a print starts, and the dial nudges you when it pauses, fails or finishes. It can't control the
+printer.
 
 ## Wi-Fi
 
-With the cable in, open the app, Dial, Wi-Fi and enter a 2.4 GHz network.
-The PC and the dial must be on the same network. The cable is used whenever it's plugged in.
+With the dial plugged in, open Dial, Wi-Fi in the app and enter a 2.4 GHz network. The PC has to be on the same network.
+When the cable is plugged in, the dial uses that instead.
 
-Traffic is encrypted with a pairing key made on this PC. The dial keeps the key and the Wi-Fi
-password in its flash, unencrypted, so clear them (empty network name) before giving it away.
-A flash backup taken after pairing would contain them too.
+Traffic between the dial and the PC is encrypted. The dial stores its key and your Wi-Fi password unencrypted, though, so
+press Forget Wi-Fi before you give it away.
 
-## Optional parts
+## Privacy
 
-Unplug the dial before wiring. Both side connectors supply 5 V.
-
-**Presence sensor, HLK-LD2410C**, on the 4-pin UART connector:
-
-| Sensor | Connector pin (schematic J34) |
-| --- | --- |
-| TX | 1, RXD |
-| not connected | 2, TXD |
-| VCC | 3, 5V |
-| GND | 4, GND |
-
-It is detected automatically. The screen sleeps after `sleep_after_absent_s` seconds with nobody there.
-
-## Install
-
-Run `Agent-Dial-Setup-<version>.exe` (Windows 10 or 11, 64-bit, no administrator needed). It adds
-"Agent Dial" to the Start menu and, if ticked, starts it with Windows. Uninstall it from Windows
-Settings; the settings folder stays behind. The installer is not signed, so Windows may warn about an
-unknown publisher. The speech model is downloaded the first time (about 500 MB). The dial itself needs
-this project's firmware (see Develop).
-
-Open "Agent Dial" from the Start menu, or from the ring icon by the clock, for its window:
-
-- Apps: whose agents show on the dial, other machines, Home Assistant, and setup steps for each.
-- Dial, Voice and prompts, General: every setting, brightness, Wi-Fi, quick prompts, the log and restarting.
-
-The window opens by itself the first time. It is a page served only to this PC (`bridge/window.html`), shown by
-Edge without its toolbar; other programs can't use it without the key it is opened with.
-
-The ring icon's menu has what you want at hand: choose the agent and page, send a quick prompt, change model,
-auto-approve, lights, volume, mute and quit. Only one copy runs at a time.
-
-Speech is transcribed on this PC. Audio is not saved, and transcripts are not logged: `agent-dial.log`
-only notes that a prompt was recorded, sent or cancelled, and for which agent. Auto-approved requests
-are the exception (see above).
+Speech is transcribed on your PC. Audio isn't saved, and your prompts aren't logged. The log only says that a prompt was
+recorded, sent or canceled, and for which agent. Auto-approved requests are the exception.
 
 ## Settings
 
-The app writes to `config.json` in `%LOCALAPPDATA%\Agent Dial`, next to the log and
-`state.json` (the pairing key). The `config.json` in this folder is only copied there the first time.
+Most settings are in the app. They're saved in `config.json` in `%LOCALAPPDATA%\Agent Dial`, next to the log and the
+pairing key.
 
-- `remotes`: SSH hosts running Herdr or T3 Code. Each must work with `ssh <host>` without a password prompt.
-- `local_herdr`: show agents from Herdr, here (the desktop app, or the `herdr` terminal version) and on `remotes`. With `t3_code`, `claude_code` and `codex` this is one setting, "Show agents from".
-- `sounds`, `quiet_hours`: chimes, and when they stay silent. One setting, "Agent sounds". Restart Agent Dial after installing Herdr.
-- `confirm_before_send`: set to `false` to send as soon as you release the knob.
-- `sleep_after_absent_s`: see Optional parts.
-- `home_after_s`: seconds before an untouched page returns to Agents; `0` for never.
-- `rotation`: how far the dial's picture is turned clockwise: `0`, `90`, `180` or `270`.
-- `usage_warning`: percent of a plan limit at which to warn you; `0` for never.
-- `quiet_hours`: no chimes between these times, such as `["22:00", "08:00"]`; `null` for never quiet.
-- `lights_off`: night mode. Between these times, such as `["22:00", "08:00"]`, the small lights are off and the screen is
-  at 10%. `true` keeps just the lights off, always; `null` for never.
-- `microphone`: part of the microphone's name.
+| Setting | What it does |
+| --- | --- |
+| `remotes` | SSH hosts running Herdr or T3 Code |
+| `local_herdr`, `t3_code`, `claude_code`, `codex` | Which agents to show |
+| `microphone` | Part of the microphone's name |
+| `confirm_before_send` | `false` sends a prompt as soon as you let go of the knob |
+| `sounds` | Chimes on or off |
+| `quiet_hours` | No chimes between these times, such as `["22:00", "08:00"]`. `null` for never |
+| `lights_off` | Night mode. Between these times, the small lights are off and the screen is at 10%. `true` keeps the lights off all the time, and `null` turns this off |
+| `usage_warning` | The percentage of a plan limit that triggers a warning. `0` for never |
+| `home_after_s` | Seconds before the dial goes back to Agents. `0` for never |
+| `rotation` | Turns the picture clockwise: `0`, `90`, `180` or `270` |
+| `pet`, `pet_style` | Shows the mascot, and which one: `robot`, `cat`, `bunny` or `ghost` |
+| `sleep_after_absent_s` | Seconds before the screen sleeps when nobody is there. Needs the sensor below |
+| `dial_serial` | The dial's USB serial number, if you have other ESP32 boards plugged in |
 
-## Develop
+## Optional presence sensor
 
-Install Python, Git and arduino-cli, then run `.\setup.ps1` once (about 6 GB of build tools).
-`.\start.ps1` runs the program from source in a terminal; quit the installed copy first.
-`.\package.ps1 -Version 1.19.0` builds the installer into `dist` (needs `winget install JRSoftware.InnoSetup`).
+An HLK-LD2410C sensor lets the screen sleep when nobody is there. It connects to the 4-pin UART connector and is detected
+automatically. Unplug the dial before you wire it, because the connector supplies 5 V.
 
-## Firmware
+| Sensor | Connector pin (J34 in the schematic) |
+| --- | --- |
+| TX | 1, RXD |
+| Not connected | 2, TXD |
+| VCC | 3, 5V |
+| GND | 4, GND |
 
-`.\build.ps1` compiles, `.\build.ps1 -Flash` also writes it. Quit it from the menu first.
-The dial keeps its screen rotation in flash, so it is the right way up before the PC connects.
+## Build from source
 
-## Restore the factory firmware
-
-Elecrow publishes the factory image in its [CrowPanel 1.46" repository](https://github.com/Elecrow-RD/CrowPanel-1.46inch-HMI-ESP32-Rotary-Display).
-Quit Agent Dial from the menu, then use your dial's port:
+You need Python, Git and arduino-cli (`winget install ArduinoSA.CLI`). To build the installer you also need Inno Setup
+(`winget install JRSoftware.InnoSetup`).
 
 ```powershell
-.\.venv\Scripts\python.exe -m esptool --port COM3 --baud 921600 write-flash 0 RotaryScreen_1_46_ESP32S3_16MB_merged.bin
+.\setup.ps1                      # once: downloads about 6 GB of build tools
+.\build.ps1 -Flash               # builds the firmware and writes it to the dial
+.\start.ps1                      # runs the app from source
+.\package.ps1 -Version 0.1.0     # builds the installer into dist
+```
+
+- Quit Agent Dial from the menu by the clock before you flash the dial or run `start.ps1`.
+- Unplug other ESP32 boards before you flash, or set `dial_serial`, so you don't write to the wrong one.
+- `.\build.ps1` without `-Flash` only compiles.
+- After you change the auto-approve filter, run `python bridge/test_approve.py`.
+
+The look of the dial is in `firmware/agent_dial/hud.h`. Its lettering is generated by `firmware/make_fonts.py`.
+
+## Go back to Elecrow's firmware
+
+Elecrow publishes the factory firmware, schematics and 3D files in its
+[CrowPanel 1.46" repository](https://github.com/Elecrow-RD/CrowPanel-1.46inch-HMI-ESP32-Rotary-Display). Quit Agent Dial, then
+run this with your port:
+
+```powershell
+py -m esptool --port COM3 --baud 921600 write-flash 0 RotaryScreen_1_46_ESP32S3_16MB_merged.bin
 ```
 
 ## License
 
-MIT, see `LICENSE`. Two exceptions keep their own: `firmware/lovyangfx-elecrow` is LovyanGFX as patched by Elecrow (see
-its `license.txt`), and the lettering in `firmware/agent_dial/hud_fonts.h` is made from Lato (SIL Open Font License 1.1).
+MIT, see [`LICENSE`](LICENSE). Two parts keep their own licenses:
+
+- `firmware/lovyangfx-elecrow` is LovyanGFX with Elecrow's changes. See its `license.txt`.
+- The lettering in `firmware/agent_dial/hud_fonts.h` is made from Lato, under the SIL Open Font License 1.1.
