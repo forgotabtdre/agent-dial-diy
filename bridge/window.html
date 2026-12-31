@@ -99,6 +99,7 @@ code{font:12.5px "Cascadia Mono",Consolas,monospace;background:var(--tile);borde
 .form label{font-size:13.5px}
 .form select{width:100%;max-width:none}
 .act{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+progress{width:100%;height:8px;accent-color:var(--accent);display:block;margin:0 0 10px}
 .said{font-size:13px;color:var(--dim)}.said.good{color:var(--good)}.said.bad{color:var(--bad)}
 .check{display:flex;gap:9px;align-items:center;font-size:13.5px;margin:14px 0 2px;cursor:pointer}
 .check input{width:16px;height:16px;accent-color:var(--accent)}
@@ -196,11 +197,11 @@ async function call(action, args) {
   catch { throw Object.assign(new Error('Agent Dial is not running.'), {gone: true}); }
   const d = await r.json();
   if (!r.ok) throw Object.assign(new Error(d.error), {old: r.status === 403});
-  if (d.out === 'restarting') leaving = {run: state.run, at: Date.now()}, cover('Applying', 'Agent Dial restarts to use this. It takes a few seconds.');
+  if (d.out === 'restarting') leaving = {run: state.run, at: Date.now()}, cover('Restarting Agent Dial', 'Applying your changes. This takes a few seconds.');
   else if (d.state) take(d.state);
   return d.out;
 }
-const act = (action, args) => call(action, args).then(o => { if (typeof o === 'string' && o !== 'restarting') toast(o); return o; }, e => { toast(e.message); if (state) for (const w of watchers) w(true); });      // put a refused switch back
+const act = (action, args) => call(action, args).then(o => { if (typeof o === 'string' && o !== 'restarting' && action !== 'report') toast(o); return o; }, e => { toast(e.message); if (state) for (const w of watchers) w(true); });      // put a refused switch back
 // A button that shows what came of it beside itself.
 function doer(text, said, busy, run, main) {
   const b = h('button', {className: 'btn' + (main ? ' main' : ''), type: 'button', onclick: async () => {
@@ -240,7 +241,7 @@ const ABOUT = {
   chimes: 'Chimes on this PC when an agent finishes or needs you',
   usage_warning: 'When a plan limit is nearly used up', confirm_before_send: 'Show what you said before sending it',
   whisper_model: 'Speech is turned into text on this PC', home_after_s: 'When a page is left untouched',
-  rotation: 'Turn the picture to suit your stand', mascot: 'Acts out what the chosen agent is doing',
+  rotation: 'Rotates the picture to suit your stand', mascot: 'Acts out what the chosen agent is doing',
   lights_off: 'Dims the screen and turns the small lights off', sleep_after_absent_s: 'Uses the presence sensor', start_with_windows: ''
 };
 const PLACE = {home_after_s: 'dial', mascot: 'dial', rotation: 'dial', lights_off: 'dial', sleep_after_absent_s: 'dial',
@@ -294,7 +295,7 @@ function agentRows(pre) {
   const linkSaid = said(), addSaid = said(), links = h('p');
   const connect = h('button', {className: 'btn main', type: 'button', onclick: async () => {
     if (state.t3.on) { await act('t3_disconnect'); linkSaid.textContent = ''; return; }
-    connect.disabled = true; linkSaid.className = 'said'; linkSaid.textContent = 'Waiting for you to approve it in the browser...';
+    connect.disabled = true; linkSaid.className = 'said'; linkSaid.textContent = 'Waiting for approval in the browser...';
     try { linkSaid.textContent = await call('t3_connect'); linkSaid.className = 'said good'; }
     catch (e) { linkSaid.textContent = e.message; linkSaid.className = 'said bad'; }
     connect.disabled = false;
@@ -309,15 +310,15 @@ function agentRows(pre) {
   const codexOff = h('button', {className: 'btn', type: 'button', onclick: () => { codexSaid.textContent = ''; act('codex_disconnect'); }}, 'Disconnect');
   live(s => s.codex, on => { codexOn.hidden = on; codexOff.hidden = !on; });
   return h('div', {className: 'card'},
-      app('herdr', 'Herdr', 'terminal', [h('h3', null, 'On this PC'), h('p', null, 'Nothing to set up. Install Herdr and start your agents in it, then restart Agent Dial.'),
+      app('herdr', 'Herdr', 'terminal', [h('h3', null, 'On this PC'), h('p', null, 'No setup needed. Install Herdr and start your agents in it, then restart Agent Dial.'),
         h('h3', null, 'On other machines'), h('p', {style: 'margin:0'}, 'Install Herdr there, then add the machine below. Its agents show while they are working or need you.')]),
-      app('t3', 'T3 Code', 'chat', [h('h3', null, 'On this PC'), h('p', null, 'Nothing to set up. Open T3 Code once and its threads appear.'),
+      app('t3', 'T3 Code', 'chat', [h('h3', null, 'On this PC'), h('p', null, 'No setup needed. Open T3 Code once and its threads appear.'),
         h('h3', null, 'Mark done, and linked machines'), h('p', null, 'Approve Agent Dial in the browser. The dial can then settle threads, and threads from every machine linked to T3 Code show too. It may read threads, send to them and settle them.'),
         links, h('div', {className: 'act'}, connect, linkSaid),
         h('h3', null, 'Link another machine'), steps(['On that machine, run ', code('t3 pair'), '.'], 'Enter the address and code it shows, within five minutes.'),
         h('div', {className: 'form'}, url.parts, pair.parts, access.parts),
         h('p', null, 'This is a T3 Code link, so your agents on this PC can use it too. Sending from the dial needs at least the access the thread itself has.'), h('div', {className: 'act'}, add, addSaid)]),
-      app('claude', 'Claude Code', 'spark', [h('h3', null, 'On this PC'), h('p', null, 'Nothing to set up. Sessions in the Claude desktop app or a terminal appear while they are open.'),
+      app('claude', 'Claude Code', 'spark', [h('h3', null, 'On this PC'), h('p', null, 'No setup needed. Sessions in the Claude desktop app or a terminal appear while they are open.'),
         h('h3', null, 'What the dial can do'), h('p', {style: 'margin:0'}, 'Show its status and last reply, and bring its window forward. What you say is typed into that window for you to send, so check that the right chat is open.')]),
       app('codex', 'Codex', 'braces', [h('h3', null, 'On this PC'), steps('Press Connect. It adds a few hooks to Codex\u2019s settings and leaves the rest alone.',
           ['In the Codex app, open Settings, then Hooks, and trust them. In a terminal, use ', code('/hooks'), '.'], 'Start a new session. It appears on the dial from its first prompt.'),
@@ -346,15 +347,15 @@ function homeCard() {
   const cfg = () => ({url: addr.box.value, light: light.box.value, printer: printer.box.value, token_host: op.checked ? opHost.box.value : '', token_vault: op.checked ? opVault.box.value : '', token_item: op.checked ? opItem.box.value : ''});
   const fill = (box, list, now) => { const all = [['', 'None'], ...list]; if (now && !all.some(x => x[0] === now)) all.push([now, now]);
     box.replaceChildren(...all.map(([v, t]) => h('option', {value: v, selected: v === now}, t))); };
-  const test = doer('Test', haSaid, 'Trying...', async () => { const f = await call('test_home', {cfg: cfg(), token: token.box.value});
+  const test = doer('Test', haSaid, 'Testing...', async () => { const f = await call('test_home', {cfg: cfg(), token: token.box.value});
     fill(light.box, f.lights, light.box.value); fill(printer.box, f.printers, printer.box.value);
     return `Connected. Choose from ${f.lights.length} light${f.lights.length === 1 ? '' : 's'} and ${f.printers.length} printer${f.printers.length === 1 ? '' : 's'}.`; });
   const save = doer('Save', haSaid, 'Saving...', () => call('save_home', {cfg: cfg(), token: token.box.value}), true);
   const off = h('button', {className: 'btn quiet', type: 'button', onclick: () => act('remove_home')}, 'Disconnect');
-  live(s => [s.home.set, s.home.on], ([set, on]) => { off.hidden = !set; small.replaceChildren(...status(set ? on ? 'on' : 'off' : '', set ? on ? 'Connected' : 'Not reachable, or the token is missing' : 'Lights and 3D printer')); });
+  live(s => [s.home.set, s.home.on], ([set, on]) => { off.hidden = !set; small.replaceChildren(...status(set ? on ? 'on' : 'off' : '', set ? on ? 'Connected' : 'Not connected. Check the address and token.' : 'Lights and 3D printer')); });
   live(s => [s.home.cfg, s.home.token], ([c, kept]) => { addr.box.value = c.url || ''; fill(light.box, [], c.light || ''); fill(printer.box, [], c.printer || '');
     opHost.box.value = c.token_host || ''; opVault.box.value = c.token_vault || ''; opItem.box.value = c.token_item || ''; op.checked = !!c.token_item; opForm.hidden = !op.checked;
-    token.box.placeholder = kept ? 'Saved. Leave empty to keep it.' : c.token_item ? 'Read from 1Password' : ''; });
+    token.box.placeholder = kept ? 'Saved. Leave blank to keep it.' : c.token_item ? 'Read from 1Password' : ''; });
   const home = opens('house', 'Home Assistant', small, [], [
     steps('In Home Assistant, open your profile, then Security.', 'Under Long-lived access tokens, create one named Agent Dial and copy it.', 'Enter it here, press Test, then choose a light and printer.'),
     h('div', {className: 'form'}, addr.parts, token.parts, light.parts, printer.parts),
@@ -374,11 +375,50 @@ function wifiCard() {
   const net = field('Network', {}), pass = field('Password', {type: 'password'}), wifiSaid = said();
   const send = (name, busy) => async () => { const p = pass.box.value; pass.box.value = ''; return call('wifi', {name, password: p}); };
   const wifi = opens('wifi', 'Wi-Fi', 'Use the dial without its cable', [], [
-    steps('Leave the dial plugged in for this.', 'Enter a 2.4 GHz network that this PC is on too.', 'Send it and unplug USB. The top of this page then says Connected over Wi-Fi.'),
+    steps('Keep the dial connected by USB.', 'Enter a 2.4 GHz network. This PC must be on the same network.', 'Press Send to dial, then unplug USB. The Dial page shows Connected over Wi-Fi.'),
     h('div', {className: 'form'}, net.parts, pass.parts),
     h('div', {className: 'act'}, doer('Send to dial', wifiSaid, 'Sending...', () => { if (!net.box.value.trim()) throw new Error('Enter the network name.'); return send(net.box.value)(); }, true),
       doer('Forget Wi-Fi', wifiSaid, 'Sending...', () => send('')()), wifiSaid)]).parts;
   return h('div', {className: 'card'}, wifi);
+}
+
+// Puts the firmware that comes with the app on the dial.
+function flasher(pre) {
+  const about = h('p'), pick = h('select', {id: pre + 'board', 'aria-label': 'Dial board', onchange: () => { chose = true; draw(); }}), which = h('div', null,
+    h('p', null, 'Multiple ESP32 boards detected. Select your dial, or unplug the others if you\u2019re not sure.'), h('div', {style: 'margin-bottom:12px'}, pick));
+  const bar = h('progress', {max: 100, 'aria-label': 'Flashing progress'}), ok = said(), hand = h('button', {className: 'btn quiet', type: 'button', onclick: () => act('open_guide')}, 'Flash manually');
+  const start = async stock => {
+    const board = state.boards.find(b => b.serial === pick.value);
+    if (stock ? !confirm(`Flash the stock Elecrow firmware to ${board.port}? This erases the Agent Dial firmware and the saved Wi-Fi settings.`) : !board.dial && !confirm(`Flash the Agent Dial firmware to ${board.port}? This erases everything on the board. Only continue if it\u2019s your CrowPanel 1.46" dial.`)) return;
+    go.disabled = back.disabled = true; wrote = '';
+    try { await call('flash', {serial: board.serial, stock}); wrote = stock ? 'Stock firmware restored.' : 'Firmware flashed.'; draw(); } catch (e) { toast(e.message); draw(); }
+  };
+  const go = h('button', {className: 'btn main', type: 'button', onclick: () => start(false)}), back = h('button', {className: 'btn', type: 'button', onclick: () => start(true)}, 'Restore stock firmware');
+  const stock = h('div', {style: 'margin-top:18px'}, h('p', null, 'Downloads the original firmware from Elecrow (16 MB) and flashes it. This erases the saved Wi-Fi settings.'), back);
+  let before = '', wrote = '', chose = false;
+  function draw() {
+    const {boards, fw, flash, dial} = state, busy = dial === 'flashing', board = boards.find(b => b.serial === pick.value), known = !!board?.dial;
+    which.hidden = busy || boards.length < 2; bar.hidden = !busy; bar.value = flash.percent;
+    go.hidden = busy || !boards.length || !fw.new; go.disabled = back.disabled = !board || dial === 'waiting'; stock.hidden = !!pre || busy || !boards.length;
+    go.textContent = !known ? 'Flash firmware' : fw.old ? 'Update to ' + fw.new : 'Reflash firmware';
+    about.textContent = busy ? 'Don\u2019t unplug the dial or close Agent Dial.' : !fw.new ? 'No firmware is included in this copy of Agent Dial.'
+      : !boards.length ? 'Connect the dial by USB to flash its firmware.'
+      : known ? 'Takes about 30 seconds. Wi-Fi settings are kept.' : 'Takes about 30 seconds and replaces the current firmware. You can restore the stock firmware later from the Dial page.';
+    ok.className = 'said' + (busy ? '' : flash.error ? ' bad' : ' good');
+    ok.textContent = busy ? flash.percent ? flash.percent + '%' : flash.now : flash.error || wrote;
+    hand.hidden = busy || !(flash.error || !fw.new);
+  }
+  live(s => [s.boards, s.fw, s.flash, s.dial], ([boards]) => {
+    const list = JSON.stringify(boards);
+    if (list !== before) {
+      const kept = chose && boards.find(b => b.serial === pick.value) || boards.find(b => b.dial) || (boards.length === 1 ? boards[0] : null);
+      before = list;
+      pick.replaceChildren(h('option', {value: ''}, 'Select a board'), ...boards.map(b => h('option', {value: b.serial}, `${b.port}, ${b.serial}${b.dial ? ' (your dial)' : ''}`)));
+      pick.value = kept?.serial || '';
+    }
+    draw();
+  });
+  return h('div', null, about, which, bar, h('div', {className: 'act'}, go, ok, hand), stock);
 }
 
 function dial() {
@@ -390,13 +430,16 @@ function dial() {
     face.setAttribute('aria-label', link ? `${n} ${w}` : 'offline');
     title.textContent = link ? 'Connected over ' + link : 'Dial not found';
     const parts = Object.entries(a).filter(([, v]) => v).map(([k, v]) => `${v} ${k === 'need you' && v === 1 ? 'needs you' : k}`);
-    text.textContent = link ? parts.join(', ') || 'No agents right now' : 'Plug it in by USB; it is found by itself.'; if (dial === 'firmware') { title.textContent = 'This dial needs its firmware'; text.textContent = 'It is plugged in but does not answer. Run setup from the General page for the steps.'; } reset.hidden = link !== 'USB'; });
+    text.textContent = link ? parts.join(', ') || 'No active agents' : 'Connect it by USB.'; if (dial === 'firmware') { title.textContent = 'Firmware required'; text.textContent = 'The dial is connected but isn\u2019t running the Agent Dial firmware. Flash it below.'; } if (dial === 'waiting') { title.textContent = 'Connecting to the dial'; text.textContent = 'Waiting for a response...'; } if (dial === 'flashing') { title.textContent = 'Flashing firmware'; text.textContent = 'Don\u2019t unplug the dial.'; } reset.hidden = link !== 'USB'; });
   const out = h('small'), range = h('input', {type: 'range', min: 5, max: 100, step: 5, id: 'bright', 'aria-label': 'Brightness', oninput: () => out.textContent = range.value + '%', onchange: () => act('brightness', {percent: +range.value})});
   live(s => s.brightness, b => { if (!range.matches(':active')) { range.value = b; out.textContent = b + '%'; } });
+  const has = h('small');
+  live(s => s.fw, fw => has.textContent = !fw.new ? '' : !fw.has ? `Version ${fw.new} available` : fw.old ? `Installed: ${fw.has}. Update available: ${fw.new}.` : `Installed: ${fw.has}. Up to date.`);
   return [h('h1', null, 'Dial'), h('p', null, 'The screen on your desk and how it behaves.'),
     h('div', {className: 'card'}, h('div', {className: 'hero'}, face, h('div', null, title, text, reset))),
     h('h2', null, 'Screen and behavior'), settings('dial', row(null, 'Brightness', out, range)),
-    h('h2', null, 'Connection'), wifiCard()];
+    h('h2', null, 'Connection'), wifiCard(),
+    h('h2', null, 'Firmware'), h('div', {className: 'card'}, row('dial', 'Dial firmware', has), h('div', {className: 'pad'}, flasher('')))];
 }
 
 function voice() {
@@ -409,74 +452,92 @@ function voice() {
 
 function general() {
   const b = (t, a) => h('button', {className: 'btn', type: 'button', onclick: () => act(a)}, t);
+  const version = h('small'), text = h('textarea', {rows: 12, readOnly: true, 'aria-label': 'The report', spellcheck: false, style: 'font:12.5px/1.5 "Cascadia Mono",Consolas,monospace;margin-bottom:12px'}), copied = said();
+  live(s => s.version, v => version.textContent = v === 'from source' ? 'Running from source' : 'Version ' + v);
+  const shown = h('div', {className: 'pad', hidden: true},
+    h('p', null, 'GitHub issues are public, so review the report before you post it. Names, addresses, prompts, replies and commands are removed.'), text,
+    h('div', {className: 'act'}, h('button', {className: 'btn main', type: 'button', onclick: async () => {
+      try { await navigator.clipboard.writeText(text.value); copied.className = 'said good'; copied.textContent = 'Report copied.'; }
+      catch { text.select(); copied.className = 'said bad'; copied.textContent = 'Press Ctrl+C to copy it.'; }
+    }}, 'Copy'), b('New GitHub issue', 'new_issue'), b('Open the file', 'open_report'), copied));
+  const make = h('button', {className: 'btn', type: 'button', onclick: async () => {
+    make.disabled = true; copied.textContent = '';
+    const out = await act('report');
+    if (out) { text.value = out; shown.hidden = false; shown.scrollIntoView({block: 'nearest'}); }
+    make.disabled = false;
+  }}, 'Create report');
   return [h('h1', null, 'General'), h('p', null, 'Alerts and the program itself.'), settings('general'), h('h2', null, 'Troubleshooting'),
-    h('div', {className: 'card'}, row(null, 'Log', 'What Agent Dial has been doing. Prompts are not recorded.', b('Open', 'open_log')),
-      row(null, 'Settings folder', 'Everything on these pages, as files', b('Open', 'open_folder')),
-      row(null, 'Setup guide', 'Go through the first steps again', h('button', {className: 'btn', type: 'button', onclick: () => startSetup()}, 'Run setup')),
+    h('div', {className: 'card', style: 'margin-bottom:12px'}, row(null, 'Report a problem', 'Creates a report to paste into a GitHub issue', make), shown),
+    h('div', {className: 'card'}, row(null, 'Log', 'App activity and errors. Prompts aren\u2019t logged.', b('Open', 'open_log')),
+      row(null, 'Settings folder', 'Where settings and logs are saved', b('Open', 'open_folder')),
+      row(null, 'Setup guide', 'Run the first-time setup again', h('button', {className: 'btn', type: 'button', onclick: () => startSetup()}, 'Run setup')),
+      row(null, 'Agent Dial', version),
       row(null, 'Restart Agent Dial', 'Auto-approve turns off when it restarts', b('Restart', 'restart')))];
 }
 
 // -- the setup guide: shown the first time, and again from General
 function setupDial() {
   const now = h('div', {className: 'row'}), help = h('div', {className: 'pad'});
-  live(s => [s.dial, s.link], ([d, link]) => {
+  live(s => [s.dial, s.link, s.fw.old, !s.boards.length && !s.flash.error], ([d, link, old, none]) => {
     const [dot, title, text] = {
-      ready: ['on', 'Your dial is connected', `Over ${link}. You're ready for the next step.`],
-      waiting: ['', 'Checking the dial', 'Waiting for it to answer...'],
-      firmware: ['off', 'Your dial needs its firmware', "It's plugged in, but it doesn't have the Agent Dial firmware yet, or another program is using it."],
-    }[d] || ['off', 'Looking for your dial', 'Plug it in with a USB data cable. Some cables only charge, so try another one if nothing happens.'];
+      ready: ['on', 'Dial connected', `Connected over ${link}.`],
+      waiting: ['', 'Connecting to the dial', 'Waiting for a response...'],
+      firmware: ['off', 'Firmware required', "The dial is connected but isn't running the Agent Dial firmware."],
+      flashing: ['', 'Flashing firmware', 'Setup continues automatically when it\u2019s done.'],
+    }[d] || ['off', 'Dial not found', 'Connect it with a USB data cable. If it still isn\u2019t found, try another cable, since some only charge.'];
     now.replaceChildren(h('div', {className: 'tile'}, icon('dial')), h('div', {className: 'what'}, h('b', null, status(dot, title)), h('small', null, text)));
-    help.hidden = d === 'ready' || d === 'waiting';
+    help.hidden = !d && none || d === 'waiting' || d === 'ready' && !old;
   });
-  help.append(h('p', null, 'A new display comes with its maker\u2019s firmware, so you have to put the Agent Dial firmware on it once:'),
-    steps(['Download ', code('agent-dial-firmware-\u2026.bin'), ' from the same page as this app.'], 'Quit Agent Dial from the ring icon by the clock, because only one program can use the dial at a time.',
-      'Follow the steps in the guide to write the firmware.', 'Open Agent Dial again. Setup carries on by itself.'),
-    h('div', {className: 'act', style: 'margin-top:14px'}, h('button', {className: 'btn', type: 'button', onclick: () => act('open_guide')}, 'Open the firmware guide')));
+  help.append(flasher('setup-'));
   // Which way up, tried on the dial itself; its picture turns at once.
-  const way = h('div'), turned = h('div', null, h('h2', null, 'Which way up'), h('div', {className: 'card'},
-    row(null, 'Turn the picture', 'Put the dial in its stand and look at its screen. If the text isn\u2019t upright, try another one.', way)));
+  const way = h('div'), turned = h('div', null, h('h2', null, 'Screen rotation'), h('div', {className: 'card'},
+    row(null, 'Rotation', 'Put the dial in its stand, then choose the rotation that makes the text upright.', way)));
   live(s => s.settings.find(x => x.key === 'rotation'), r => { if (r) way.replaceChildren(control(r, 'setup-')); }, true);
   live(s => s.dial, d => turned.hidden = d !== 'ready');
-  return ['Connect your dial', 'Plug the dial into this PC. You can switch it to Wi-Fi later.', h('div', {className: 'card'}, now, help), turned];
+  return ['Connect your dial', 'Connect the dial to this PC by USB. You can switch to Wi-Fi later.', h('div', {className: 'card'}, now, help), turned];
 }
 
 function setupAgents() {
   const names = {claude: 'Claude Code', codex: 'Codex', t3: 'T3 Code', herdr: 'Herdr'}, found = h('b'), next = h('small'), list = h('ol');
   live(s => [s.apps, s.codex, s.agents], ([a, codex, n]) => {
     const here = Object.keys(names).filter(k => a[k].there), count = Object.values(n).reduce((x, y) => x + y, 0);
-    found.textContent = here.length ? 'Found on this PC: ' + here.map(k => names[k]).join(', ') : 'No supported apps found on this PC yet';
-    next.textContent = count ? `${count} agent${count === 1 ? ' is' : 's are'} showing on the dial right now.` : here.length ? 'No agents are showing yet. Start a session and it appears here.' : 'You need at least one of the apps below.';
+    found.textContent = here.length ? 'Found on this PC: ' + here.map(k => names[k]).join(', ') : 'No supported apps found on this PC';
+    next.textContent = count ? `${count} agent${count === 1 ? ' is' : 's are'} showing on the dial.` : here.length ? 'No active agents. Start a session to see it here.' : 'Install at least one of the apps below.';
     const todo = [];
-    if (!here.length) todo.push('Install Claude Code, Codex, T3 Code or Herdr, and open it once.', 'Press Look again.');
-    if (a.claude.there) todo.push('Claude Code: nothing to set up. Open a session in its app or a terminal.');
-    if (a.codex.there && !codex) todo.push('Codex: open its row below and press Connect, then trust the hooks in Codex.');
-    if (a.t3.there) todo.push('T3 Code: your threads show up by themselves. Press Connect in its row if you want to mark them done from the dial.');
-    if (a.herdr.there) todo.push('Herdr: nothing to set up. Start your agents in it.');
+    if (!here.length) todo.push('Install Claude Code, Codex, T3 Code or Herdr, and open it once.', 'Press Scan again.');
+    if (a.claude.there) todo.push('Claude Code: no setup needed. Open a session in its app or a terminal.');
+    if (a.codex.there && !codex) todo.push('Codex: press Connect in its row, then trust the hooks in Codex.');
+    if (a.t3.there) todo.push('T3 Code: threads appear automatically. To mark them done from the dial, press Connect in its row.');
+    if (a.herdr.there) todo.push('Herdr: no setup needed. Start your agents in it.');
     list.replaceChildren(...todo.map(t => h('li', null, h('span', null, t))));
   });
   return ['Choose your agents', 'Agent Dial looks for these apps on this PC. Turn off any you don\u2019t want on the dial.',
-    h('div', {className: 'card'}, row('apps', null, h('div', null, found, next), h('button', {className: 'btn', type: 'button', onclick: () => act('restart')}, 'Look again')), h('div', {className: 'pad'}, list)),
+    h('div', {className: 'card'}, row('apps', null, h('div', null, found, next), h('button', {className: 'btn', type: 'button', onclick: () => act('restart')}, 'Scan again')), h('div', {className: 'pad'}, list)),
     h('h2', null, 'Apps'), agentRows('setup-')];
 }
 
 function setupVoice() {
   const mic = h('div'), ok = said(), heard = h('div', {className: 'heard', role: 'status', hidden: true}), model = h('small');
   live(s => s.settings.find(x => x.key === 'microphone'), m => { mic.replaceChildren(control(m, 'setup-')); }, true);
-  const go = h('button', {className: 'btn main', type: 'button', onclick: async () => {
-    go.disabled = true; heard.hidden = true; ok.className = 'said'; ok.textContent = 'Listening. Say something...';
-    const later = setTimeout(() => ok.textContent = 'Writing it down...', 4700);
-    try { const text = await call('try_voice'); heard.textContent = '\u201c' + text + '\u201d'; heard.hidden = false; ok.className = 'said good'; ok.textContent = 'It works.'; }
+  let count = 0;
+  const writing = () => { clearInterval(count); count = 0; go.disabled = true; go.textContent = 'Test'; ok.textContent = 'Transcribing...'; };
+  const go = h('button', {className: 'btn main', type: 'button', style: 'min-width:92px;font-variant-numeric:tabular-nums', onclick: async () => {
+    if (count) { writing(); act('stop_voice'); return; }
+    let left = 10;                       // seconds, as TRY_S in agent_dial.py
+    heard.hidden = true; ok.className = 'said'; ok.textContent = 'Recording. Say something...'; go.textContent = `Done (${left})`;
+    count = setInterval(() => { if (--left) go.textContent = `Done (${left})`; else writing(); }, 1050);
+    try { const text = await call('try_voice'); heard.textContent = '\u201c' + text + '\u201d'; heard.hidden = false; ok.className = 'said good'; ok.textContent = 'Microphone works.'; }
     catch (e) { ok.className = 'said bad'; ok.textContent = e.message; }
-    clearTimeout(later); go.disabled = state.voice !== 'ready';
-  }}, 'Test it');
+    clearInterval(count); count = 0; go.textContent = 'Test'; go.disabled = state.voice !== 'ready';
+  }}, 'Test');
   const again = h('button', {className: 'btn', type: 'button', onclick: () => act('load_voice')}, 'Try again');
   live(s => s.voice, v => {
-    model.replaceChildren(...status({ready: 'on', failed: 'off'}[v] || '', {ready: 'Ready', failed: 'It could not be downloaded. Check your internet connection.'}[v] || 'Getting ready. The first time, it downloads about 500 MB.'));
+    model.replaceChildren(...status({ready: 'on', failed: 'off'}[v] || '', {ready: 'Ready', failed: 'Download failed. Check your internet connection.'}[v] || 'Loading. The first time, this downloads about 500 MB.'));
     go.disabled = v !== 'ready'; again.hidden = v !== 'failed'; });
   return ['Set up your voice', 'You hold the knob and talk to send a prompt. Speech is turned into text on this PC, and recordings are never saved.',
-    h('div', {className: 'card'}, row(null, 'Speech model', model, again), row('voice', 'Microphone', 'The one on this PC. The dial has no part in the sound.', mic),
-      row(null, 'Test', ok, go), heard),
-    h('p', {className: 'note'}, 'The test records for four seconds, and nothing is sent to an agent. If your microphone is muted, it\u2019s unmuted for the test and muted again after, just like when you hold the knob.')];
+    h('div', {className: 'card'}, row(null, 'Speech model', model, again), row('voice', 'Microphone', 'Uses this PC\u2019s microphone. The dial doesn\u2019t have one.', mic),
+      row(null, 'Microphone test', ok, go), heard),
+    h('p', {className: 'note'}, 'Press Done when you\u2019ve finished talking. Nothing is sent to an agent. A muted microphone is unmuted during the test, then muted again.')];
 }
 
 function setupExtras() {
@@ -509,8 +570,8 @@ function setupUse() {
     const next = TRY.find(([id]) => !tried.has(id)), now = lesson?.example ? TRY.filter(([id]) => tried.has(id)).at(-1) : next;
     rows.forEach(([id, mark, r], i) => { const ok = tried.has(id); mark.className = 'tick' + (ok ? ' ok' : ''); mark.replaceChildren(ok ? icon('check') : String(i + 1));
       mark.setAttribute('aria-label', ok ? 'Done' : 'To do'); r.classList.toggle('now', dial === 'ready' && now?.[0] === id); });
-    words.textContent = dial !== 'ready' ? 'Connect the dial to practice. You can also just read through these.' : lesson?.example ? 'That\u2019s it. The dial is showing you an example of what it does.'
-      : next ? 'Look at your dial and do what it says. It\u2019s all examples, so nothing is recorded or sent.' : 'You\u2019ve got it. Now see what the lights mean.';
+    words.textContent = dial !== 'ready' ? 'Connect the dial to practice, or read through the actions below.' : lesson?.example ? 'Done. The dial is showing an example of what this does.'
+      : next ? 'Follow the instructions on the dial. Nothing is recorded or sent.' : 'Practice complete. Next, see what the light colors mean.';
     again.hidden = dial !== 'ready' || !!next || !!lesson?.example;
   });
   const play = h('button', {className: 'btn', type: 'button', onclick: async () => {
@@ -568,7 +629,7 @@ for (const [n, [title, build]] of Object.entries(pages)) {
   $('nav').append(made[n].button); $('main').append(made[n].section);
 }
 const foot = h('div', {className: 'foot', role: 'status'}); $('nav').append(foot);
-live(s => [s.link, s.dial], ([l, d]) => foot.replaceChildren(...status(l && d !== 'firmware' ? 'on' : 'off', !l ? 'Dial not found' : d === 'firmware' ? 'Dial needs firmware' : 'Dial on ' + l)));
+live(s => [s.link, s.dial], ([l, d]) => foot.replaceChildren(...status(d === 'flashing' || d === 'waiting' ? '' : l && d !== 'firmware' ? 'on' : 'off', d === 'flashing' ? 'Flashing firmware' : d === 'firmware' ? 'Firmware required' : d === 'waiting' ? 'Connecting to the dial' : !l ? 'Dial not found' : 'Dial connected over ' + l)));
 go('apps');
 
 async function poll() {
@@ -583,9 +644,9 @@ async function poll() {
   }
   catch (e) {
     if (e.old) cover('This window is out of date', e.message, true);
-    else if (!waiting || leaving && Date.now() - leaving.at > 30000) leaving = null, cover('Agent Dial is not running', 'Start it from the Start menu. This window then carries on by itself.', true);
+    else if (!waiting || leaving && Date.now() - leaving.at > 30000) leaving = null, cover('Agent Dial is not running', 'Start it from the Start menu. This window reconnects automatically.', true);
   }
-  if (mine === poll.n) poll.t = setTimeout(poll, waiting ? 700 : practicing ? 300 : 2000);
+  if (mine === poll.n) poll.t = setTimeout(poll, waiting ? 700 : practicing ? 300 : state?.dial === 'flashing' ? 500 : 2000);
 }
 poll();
 </script>

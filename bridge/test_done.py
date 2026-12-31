@@ -38,14 +38,14 @@ def make(thread, status="d"):
 source = make(lambda pane: (None, pane))
 assert press(source, source.agents[0]).said[-1] == ("sent", "Settled") and asked == [(None, "p")]
 source = make(lambda pane: ("stuck", pane))
-assert press(source, source.agents[0]).said[-1] == ("failed", "T3 Code kept it open")
+assert press(source, source.agents[0]).said[-1] == ("failed", "T3 Code didn't settle it")
 source = make(lambda pane: (None, pane))
 source.online = False                       # an empty list then proves nothing
-assert press(source, source.agents[0]).said[-1] == ("failed", "T3 Code kept it open")
+assert press(source, source.agents[0]).said[-1] == ("failed", "T3 Code didn't settle it")
 T3.fails = t3link.SignInNeeded()
-assert "connect T3 Code" in press(source, source.agents[0]).said[-1][1]
+assert "Connect T3 Code" in press(source, source.agents[0]).said[-1][1]
 T3.fails = RuntimeError("no")
-assert press(source, source.agents[0]).said[-1] == ("failed", "T3 Code refused it")
+assert press(source, source.agents[0]).said[-1] == ("failed", "T3 Code rejected the request")
 
 source = make(None)
 app = press(source, source.agents[0])
@@ -176,6 +176,18 @@ assert shows(18)[0] == "sent" and "Swipe" in p.frame(22)["txt"]
 p.event("prev", 23)
 assert p.frame(23)["pg"] == agent_dial.VOLUME and shows(28) == ("reply", ["turn", "press", "hold", "swipe"])
 
+p = Practice()                                                       # the next action counts at once, during an example too
+p.event("cw", 1), p.event("cw", 1.5), p.event("down", 2), p.event("up", 2.1)
+assert shows(2.2) == ("reply", ["turn", "press"]) and "example" in p.frame(2.2)["txt"]
+p.event("down", 3)
+assert shows(3.2)[1] == ["turn", "press"] and shows(3.6)[0] == "listen"
+p.event("up", 5)
+assert shows(5) == ("confirm", ["turn", "press", "hold"])
+p.event("down", 5.5), p.event("up", 5.6)
+assert shows(5.6)[0] == "sent"
+p.event("next", 6)
+assert shows(6)[1] == ["turn", "press", "hold", "swipe"] and p.frame(6)["pg"] != agent_dial.AGENTS
+
 # The guide's microphone test opens a muted microphone, as holding the knob does, and mutes it again
 app, talked, agent_dial.TRY_S = dial("d"), [], 0
 
@@ -190,5 +202,93 @@ app.audio = types.SimpleNamespace(talk=talk, mic_muted=True)
 app.voice = types.SimpleNamespace(model=True, transcribe=lambda audio: "hello")
 agent_dial.Voice = lambda cfg: types.SimpleNamespace(start=lambda: None, stop=lambda: b"", silent=lambda: app.audio.mic_muted)
 assert agent_dial.Hooks(app).try_voice() == "hello" and talked == [True, False] and app.audio.mic_muted
+hooks, agent_dial.TRY_S = agent_dial.Hooks(app), 60
+agent_dial.threading.Timer(1, hooks.stop_voice).start()              # Done ends it early
+started = time.time()
+assert hooks.try_voice() == "hello" and time.time() - started < 10
 agent_dial.Voice = real
+
+# Writing the firmware: the app lets go of the port first, and only a dial it knows keeps its Wi-Fi
+import threading
+
+
+def flashed(answered, others=(), fails=None, stock=None):
+    app, did, saved = dial("i"), [], {}
+    link = types.SimpleNamespace(kind="USB", where="COM3", close=lambda: did.append("closed"))
+    app.link, app.answered, app.fw, app.flashing, app.usb = link, answered, "5.10" if answered else "", False, threading.Lock()
+    app.boards, app.cfg["dial_serial"], app.flash = [("AA", "COM3"), *others], "", {"percent": 0, "error": ""}
+    app.q = types.SimpleNamespace(put=lambda job: job[1]())
+    agent_dial.save_config, agent_dial.find_port = saved.update, lambda serial: dict(app.boards).get(serial)
+
+    def download():
+        assert app.link is link              # a failed download leaves the dial as it was
+        if not stock:
+            raise RuntimeError("No internet")
+        return stock
+
+    def write(port, image, keep, percent):
+        assert app.flashing and app.link is None and app.dial_state() == "flashing"
+        did.append((port, image, keep))
+        if fails:
+            raise RuntimeError(fails)
+    agent_dial.flash = types.SimpleNamespace(version=lambda: "5.11", check=lambda port: did.append("checked"), write=write,
+                                             stock=download, IMAGE=types.SimpleNamespace(read_bytes=lambda: "ours"))
+    hooks = agent_dial.Hooks(app)
+    hooks.flash("AA", stock is not None)
+    with hooks.writing:                  # until it has finished
+        pass
+    assert not app.flashing
+    return did, saved, app.flash["error"]
+
+
+assert flashed(True) == (["closed", "checked", ("COM3", "ours", True)], {}, "")
+assert flashed(False, [("BB", "COM5")]) == (["closed", "checked", ("COM3", "ours", False)], {"dial_serial": "AA"}, "")
+assert flashed(False, fails="Try again.")[2] == "Try again."
+assert flashed(True, stock="theirs") == (["closed", "checked", ("COM3", "theirs", False)], {}, "")
+assert flashed(True, stock="") == ([], {}, "No internet")
+
+# A report names no machine, agent, microphone or address
+import tempfile
+from pathlib import Path
+app = dial("i")
+app.cfg = agent_dial.DEFAULTS | {"remotes": ["sam@studio"], "microphone": "Yeti Nano", "dial_serial": "AA:BB", "sounds": False,
+                                 "home_assistant": {"url": "http://ha.example:8123"}, "quick_prompts": ["Ship it"]}
+app.link, app.answered, app.fw, app.flashing, app.boards = types.SimpleNamespace(kind="USB"), True, "5.11", False, [("AA:BB", "COM3")]
+app.voice, app.home = types.SimpleNamespace(model=True, failed=False), types.SimpleNamespace(online=False)
+app.sources = [types.SimpleNamespace(app="Herdr", online=True, agents=[{"name": "Fix the login page"}], host="sam@studio")]
+agent_dial.flash.version = lambda: "5.11"
+with tempfile.TemporaryDirectory() as folder:
+    agent_dial.REPORT_LOG, agent_dial.REPORT_FILE = Path(folder) / "report.log", Path(folder) / "report.txt"
+    said = agent_dial.Hooks(app).report()
+    assert agent_dial.REPORT_FILE.read_text("utf-8") == said
+for word in "studio", "Yeti", "AA:BB", "ha.example", "Ship it", "login":
+    assert word not in said, said
+for word in "- Dial: ready, USB", "dial 5.11, app 5.11", "- Herdr: shown, online with 1", "- Codex: shown, not found", "sounds=False", "- Other machines: 1":
+    assert word in said, said
+
+# A board with the maker's firmware drops the link every few seconds, and still turns out to need firmware
+app, clock = dial("i"), [1000]
+app.link, app.answered, app.silent, app.linked_at, app.flashing, app.boards = None, False, "", 0, False, [("AA", "COM3")]
+app.reader = lambda link: None
+real, agent_dial.time = agent_dial.time, types.SimpleNamespace(time=lambda: clock[0])
+usb = lambda: types.SimpleNamespace(kind="USB", where="COM3", close=lambda: None)
+seen = []
+for _ in range(4):
+    app.adopt(usb())
+    seen.append(app.dial_state())
+    clock[0] += 3
+    app.drop()
+    seen.append(app.dial_state())
+    clock[0] += 2
+assert seen == ["waiting"] * 6 + ["firmware"] * 2, seen
+app.boards = []
+assert app.dial_state() == ""                                        # unplugged
+app.boards = [("AA", "COM3")]
+app.adopt(usb()), app.from_dial({"e": "stat", "fw": "agent-dial 5.11"})
+assert app.dial_state() == "ready" and app.fw == "5.11"
+app.drop()
+assert app.dial_state() == ""
+app.adopt(usb())
+assert app.dial_state() == "waiting"                                 # a dial that did answer starts afresh
+agent_dial.time = real
 print("ok")

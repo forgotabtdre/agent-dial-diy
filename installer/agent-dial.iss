@@ -38,7 +38,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Agent Dial"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
-Filename: "{app}\Agent Dial.exe"; Description: "Start Agent Dial"; Flags: postinstall nowait
+Filename: "{app}\Agent Dial.exe"; Description: "Start Agent Dial"; Parameters: "--open"; Flags: postinstall nowait
 
 [UninstallRun]
 Filename: "{app}\Agent Dial.exe"; Parameters: "--quit"; RunOnceId: "Quit"; Flags: runhidden

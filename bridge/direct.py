@@ -214,9 +214,9 @@ def write_codex(change):
         after = tomllib.loads(without_block(new))
         tomllib.loads(new)
     except tomllib.TOMLDecodeError:
-        raise ValueError("Codex's config.toml is laid out in a way Agent Dial can't add to safely, so it was left alone.") from None
+        raise ValueError("Can't safely edit Codex's config.toml. The file wasn't changed.") from None
     if before != after:
-        raise ValueError("Codex's config.toml would have changed in other ways, so it was left alone.")
+        raise ValueError("Can't edit Codex's config.toml without affecting other settings. The file wasn't changed.")
     if raw:
         shutil.copy(file, file.with_name("config.toml.before-agent-dial"))
     fresh = file.with_name("config.toml.new")
@@ -227,14 +227,14 @@ def write_codex(change):
 
 def codex_connect(data):
     if not CODEX.is_dir():
-        raise ValueError("Codex hasn't been used on this PC yet. Install it and open it once first.")
+        raise ValueError("Codex isn't set up on this PC. Install it and open it once, then try again.")
     script = data / "codex-hook.ps1"
     (data / "codex").mkdir(parents=True, exist_ok=True)
     script.write_text(SCRIPT, "utf-8-sig")
     now = write_codex(lambda text: (text.rstrip("\n") + "\n\n" if text.strip() else "") + codex_block(script))
     if now.get("features", {}).get("hooks") is False:
-        return "Added, but hooks are switched off in Codex's config.toml ([features] hooks = false)."
-    return "Added. Now review the hooks in Codex and trust them; until then it skips them."
+        return "Hooks added, but hooks are disabled in Codex's config.toml ([features] hooks = false)."
+    return "Hooks added. Trust them in Codex to finish connecting."
 
 
 def codex_disconnect():

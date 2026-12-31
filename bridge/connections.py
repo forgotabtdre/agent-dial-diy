@@ -19,13 +19,13 @@ OP = ("token_host", "token_vault", "token_item")
 PAGE = Path(__file__).with_name("window.html")
 TITLE = "Agent Dial"
 ACTIONS = {"state", "change", "show", "brightness", "prompts", "add_machine", "remove_machine", "t3_connect", "t3_disconnect", "codex_connect", "codex_disconnect",
-           "t3_add", "test_home", "save_home", "remove_home", "wifi", "setup", "lesson", "lights", "open_guide", "load_voice", "try_voice", "reset_dial", "restart", "open_log", "open_folder"}
+           "t3_add", "test_home", "save_home", "remove_home", "wifi", "setup", "lesson", "lights", "open_guide", "flash", "load_voice", "try_voice", "stop_voice", "reset_dial", "restart", "report", "open_report", "new_issue", "open_log", "open_folder"}
 
 
 def lines(text):
     found = [" ".join(l.split()) for l in text.splitlines() if l.strip()]
     if len(found) > 12 or any(len(l) > 300 for l in found):
-        raise ValueError("Use at most 12 quick prompts of up to 300 characters.")
+        raise ValueError("You can save up to 12 quick prompts of up to 300 characters each.")
     return found
 
 
@@ -39,15 +39,15 @@ def check(hosts, ha):
     if not ha["url"]:
         return remotes, None
     if not re.fullmatch(r"https?://[^/\s]+/?", ha["url"]):
-        raise ValueError("The Home Assistant address should look like http://192.168.1.5:8123")
+        raise ValueError("Enter the Home Assistant address in the form http://192.168.1.5:8123")
     if not any(ha.get(k) for k in OP):        # the token is in this PC's own store
         ha = {k: v for k, v in ha.items() if k not in OP}
     elif not ha["token_vault"] or not ha["token_item"]:
         raise ValueError("Enter the 1Password vault and item.")
     elif ha["token_host"] and not HOST.fullmatch(ha["token_host"]):
-        raise ValueError("Check the SSH machine, or leave it empty to use 1Password on this PC.")
+        raise ValueError("The SSH machine name isn't valid. Leave it blank to use 1Password on this PC.")
     if not re.fullmatch(r"(light\.\w+)?", ha["light"]) or not re.fullmatch(r"\w*", ha["printer"]):
-        raise ValueError("Check the light and printer names.")
+        raise ValueError("The light or printer name isn't valid.")
     return remotes, ha
 
 
@@ -128,16 +128,16 @@ class Window:
             def do_POST(self):
                 size, action = int(self.headers.get("Content-Length") or 0), self.path.removeprefix("/api/")
                 if not self.ours() or not hmac.compare_digest(self.headers.get("X-Key", "").encode(), window.key.encode()):
-                    return self.say(403, {"error": "This window belongs to an earlier run. Close it and open it again."})
+                    return self.say(403, {"error": "This window is out of date. Close it and open Agent Dial again."})
                 if action not in ACTIONS or not 0 <= size < 100_000:
                     return self.say(404, {"error": "Unknown request."})
                 try:
                     out = getattr(window.hooks, action)(**json.loads(self.rfile.read(size) or b"{}"))
                     self.say(200, {"out": out, "state": None if out == "restarting" else window.hooks.state()})
                 except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as e:
-                    self.say(400, {"error": "It took too long to answer." if isinstance(e, subprocess.TimeoutExpired) else
+                    self.say(400, {"error": "The request timed out. Try again." if isinstance(e, subprocess.TimeoutExpired) else
                                    str(e) or type(e).__name__})
                 except Exception as e:
                     log.exception("window: %s", action)
-                    self.say(500, {"error": f"Something went wrong ({type(e).__name__}); see the log."})
+                    self.say(500, {"error": f"Unexpected error ({type(e).__name__}). See the log on the General page."})
         return Handler

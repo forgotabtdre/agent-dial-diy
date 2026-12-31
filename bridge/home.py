@@ -112,9 +112,9 @@ def choices(cfg, kept, ssh, flags=0):
     try:
         found = json.loads(home.post("template", {"template": CHOICES}))
     except RuntimeError as e:
-        raise RuntimeError("Home Assistant did not accept the token." if "401" in str(e) else str(e)) from None
+        raise RuntimeError("Home Assistant rejected the token." if "401" in str(e) else str(e)) from None
     except (OSError, http.client.HTTPException, ValueError):
-        raise RuntimeError("Nothing answered at that address.") from None
+        raise RuntimeError("Can't reach Home Assistant at that address.") from None
     end = "_print_status"
     return ([tuple(x) for x in found["lights"]],
             [(id_.removeprefix("sensor.").removesuffix(end), name.removesuffix(" Print Status"))
@@ -174,7 +174,7 @@ class Home(threading.Thread):
         if not self.cfg.get("token_item"):
             token = self.kept()
             if not token:
-                raise RuntimeError("no token yet; add it in the app, under Apps, Home Assistant")
+                raise RuntimeError("No Home Assistant token. Add it on the Apps page.")
             return token
         if not self.cfg.get("token_host"):       # on this PC; 1Password may ask for approval first
             op = shutil.which("op")
@@ -190,7 +190,7 @@ class Home(threading.Thread):
         r = subprocess.run(command, capture_output=True, timeout=wait, stdin=subprocess.DEVNULL, creationflags=self.flags)
         token = r.stdout.decode().strip()
         if r.returncode or not token.isprintable() or " " in token or not token:
-            raise RuntimeError("1Password did not give the token. Check that its CLI is signed in, and the vault and item.")
+            raise RuntimeError("Can't read the token from 1Password. Check that the CLI is signed in and that the vault and item are correct.")
         return token
 
     def post(self, path, body):
@@ -210,7 +210,7 @@ class Home(threading.Thread):
         if r.status == 401:
             self.token = None
         if r.status >= 300:
-            raise RuntimeError(f"Home Assistant answered {r.status}")
+            raise RuntimeError(f"Home Assistant returned error {r.status}")
         return data
 
     def act(self, job):
