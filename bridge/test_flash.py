@@ -1,12 +1,14 @@
 """Writing the firmware, with a stand-in for esptool: python bridge/test_flash.py"""
 import hashlib
 import json
+import logging
 import sys
 import tempfile
 from pathlib import Path
 
 import flash
 
+logging.disable()            # the failures below are made up
 image = bytearray(b"\xff" * 0x200000)
 image[0] = 0xE9
 image[0x8000:0x8002] = b"\xaa\x50"
