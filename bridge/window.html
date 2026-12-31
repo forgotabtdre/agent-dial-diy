@@ -110,8 +110,23 @@ code{font:12.5px "Cascadia Mono",Consolas,monospace;background:var(--tile);borde
 .face span{font-size:11px;color:#a1a1aa;margin-top:4px}
 .hero h3{font-size:16px;font-weight:600}
 .hero p{color:var(--dim);margin:3px 0 14px}
-.hello{padding:16px 18px;margin-bottom:22px}
-.hello b{font-weight:600}.hello p{color:var(--dim);margin-top:3px;font-size:13.5px}
+body.setup{grid-template-columns:1fr}
+body.setup nav{display:none}
+body.setup #toast{left:50%}
+.steps{display:flex;gap:6px;padding:0;margin:0 0 26px}
+.steps li{display:block;flex:1;height:4px;border-radius:2px;background:var(--off)}
+.steps li::before{content:none}
+.steps li.past{background:var(--accent)}
+.count{font-size:13px;color:var(--dim);margin-bottom:6px}
+.pad{padding:16px 18px}.pad ol{margin:0}.pad p{color:var(--dim);font-size:13.5px;margin:0 0 12px}
+.heard{padding:14px 16px;font-size:15px}
+.ends{display:flex;gap:8px;margin-top:28px;align-items:center}
+.ends .skip{margin-right:auto}
+.lamp{width:14px;height:14px;border-radius:50%;margin:0 10px}
+.row.low{min-height:0}
+.row{transition:background .16s}.row.now{background:var(--hover);box-shadow:inset 3px 0 0 var(--accent)}
+.tick{width:26px;height:26px;border-radius:50%;background:var(--tile);color:var(--dim);font-size:12.5px;font-weight:600;display:grid;place-items:center;flex:none}
+.tick.ok{background:var(--good);color:var(--bg)}
 
 #toast{position:fixed;bottom:20px;left:calc(50% + 104px);transform:translate(-50%,16px);opacity:0;pointer-events:none;background:var(--main);color:var(--on-main);padding:10px 15px;border-radius:10px;font-size:13.5px;max-width:460px;box-shadow:0 8px 30px rgb(0 0 0/.3);transition:.18s}
 #toast.up{opacity:1;transform:translate(-50%,0)}
@@ -145,7 +160,7 @@ const ICONS = {
   terminal: 'M5 7l5 5-5 5M13 17h6', chat: 'M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z',
   spark: 'M12 4v16M5 8l14 8M19 8L5 16', braces: 'M9 4H7a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h2M15 4h2a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-2',
   server: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', plus: 'M12 5v14M5 12h14', house: 'M4 11l8-7 8 7v9h-6v-5h-4v5H4z',
-  wifi: 'M3 9a13 13 0 0 1 18 0M6 12.5a8.500 8.500 0 0 1 12 0M9 16a4.200 4.200 0 0 1 6 0M12 19.500h.01', down: 'M6 9l6 6 6-6'
+  wifi: 'M3 9a13 13 0 0 1 18 0M6 12.5a8.500 8.500 0 0 1 12 0M9 16a4.200 4.200 0 0 1 6 0M12 19.500h.01', down: 'M6 9l6 6 6-6', check: 'M5 12.5l4.500 4.500L19 7.500'
 };
 function icon(name) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path');
@@ -267,10 +282,10 @@ function settings(place, ...before) {
   return card;
 }
 
-// -- pages
-function apps() {
+// -- parts that both the setup guide and the pages use; pre keeps their ids apart
+function agentRows(pre) {
   const app = (id, title, name, body) => {
-    const small = h('small'), on = h('input', {type: 'checkbox', className: 'switch', role: 'switch', id: 'show-' + id, 'aria-label': 'Show ' + title + ' agents',
+    const small = h('small'), on = h('input', {type: 'checkbox', className: 'switch', role: 'switch', id: pre + 'show-' + id, 'aria-label': 'Show ' + title + ' agents',
       onchange: e => act('show', {name: id, on: e.target.checked})});
     live(s => s.apps[id], a => { on.checked = a.shown; small.replaceChildren(...status(a.state, a.text)); }, true);
     return opens(name, title, small, on, body).parts;
@@ -293,44 +308,7 @@ function apps() {
   const codexSaid = said(), codexOn = doer('Connect', codexSaid, 'Adding...', () => call('codex_connect'), true);
   const codexOff = h('button', {className: 'btn', type: 'button', onclick: () => { codexSaid.textContent = ''; act('codex_disconnect'); }}, 'Disconnect');
   live(s => s.codex, on => { codexOn.hidden = on; codexOff.hidden = !on; });
-  // machines
-  const machines = h('div', {className: 'card'}), host = h('input', {className: 'text', placeholder: 'name@machine', 'aria-label': 'Machine', autocomplete: 'off', spellcheck: false}), hostSaid = said();
-  const more = opens('plus', 'Add a machine', 'Over SSH, using your own key', [], [
-    steps(['If you have no key yet, run ', code('ssh-keygen -t ed25519'), ' in a terminal.'],
-      ['Add the contents of ', code('.ssh\\id_ed25519.pub'), ' to ', code('.ssh/authorized_keys'), ' on the machine.'],
-      ['Connect once with ', code('ssh name@machine'), ' and accept its fingerprint.'], 'Enter the same name@machine here.'),
-    h('div', {className: 'act', style: 'flex-wrap:nowrap'}, host, doer('Check and add', hostSaid, 'Checking...', () => call('add_machine', {host: host.value}), true)), h('p', {style: 'margin:8px 0 0'}, hostSaid)]);
-  live(s => s.machines, list => machines.replaceChildren(...list.map(m => row('server', m.host, h('small', null, status(m.state, m.text)),
-    h('button', {className: 'btn quiet', type: 'button', 'aria-label': 'Remove ' + m.host, onclick: () => act('remove_machine', {host: m.host})}, 'Remove'))), ...more.parts));
-  // Home Assistant
-  const small = h('small'), haSaid = said(), addr = field('Address', {placeholder: 'http://192.168.1.5:8123'}), token = field('Token', {type: 'password'});
-  const light = field('Light', h('select')), printer = field('Printer', h('select'));
-  const op = h('input', {type: 'checkbox', onchange: () => opForm.hidden = !op.checked});
-  const opHost = field('SSH machine', {}), opVault = field('Vault', {}), opItem = field('Item', {});
-  const opForm = h('div', {className: 'form', hidden: true}, opHost.parts, opVault.parts, opItem.parts);
-  const cfg = () => ({url: addr.box.value, light: light.box.value, printer: printer.box.value, token_host: op.checked ? opHost.box.value : '', token_vault: op.checked ? opVault.box.value : '', token_item: op.checked ? opItem.box.value : ''});
-  const fill = (box, list, now) => { const all = [['', 'None'], ...list]; if (now && !all.some(x => x[0] === now)) all.push([now, now]);
-    box.replaceChildren(...all.map(([v, t]) => h('option', {value: v, selected: v === now}, t))); };
-  const test = doer('Test', haSaid, 'Trying...', async () => { const f = await call('test_home', {cfg: cfg(), token: token.box.value});
-    fill(light.box, f.lights, light.box.value); fill(printer.box, f.printers, printer.box.value);
-    return `Connected. Choose from ${f.lights.length} light${f.lights.length === 1 ? '' : 's'} and ${f.printers.length} printer${f.printers.length === 1 ? '' : 's'}.`; });
-  const save = doer('Save', haSaid, 'Saving...', () => call('save_home', {cfg: cfg(), token: token.box.value}), true);
-  const off = h('button', {className: 'btn quiet', type: 'button', onclick: () => act('remove_home')}, 'Disconnect');
-  live(s => [s.home.set, s.home.on], ([set, on]) => { off.hidden = !set; small.replaceChildren(...status(set ? on ? 'on' : 'off' : '', set ? on ? 'Connected' : 'Not reachable, or the token is missing' : 'Lights and 3D printer')); });
-  live(s => [s.home.cfg, s.home.token], ([c, kept]) => { addr.box.value = c.url || ''; fill(light.box, [], c.light || ''); fill(printer.box, [], c.printer || '');
-    opHost.box.value = c.token_host || ''; opVault.box.value = c.token_vault || ''; opItem.box.value = c.token_item || ''; op.checked = !!c.token_host; opForm.hidden = !op.checked;
-    token.box.placeholder = kept ? 'Saved. Leave empty to keep it.' : c.token_host ? 'Read from 1Password' : ''; });
-  const home = opens('house', 'Home Assistant', small, [], [
-    steps('In Home Assistant, open your profile, then Security.', 'Under Long-lived access tokens, create one named Agent Dial and copy it.', 'Enter it here, press Test, then choose a light and printer.'),
-    h('div', {className: 'form'}, addr.parts, token.parts, light.parts, printer.parts),
-    h('label', {className: 'check'}, op, 'Read the token from 1Password on another machine'), opForm,
-    h('p', {style: 'margin-top:12px'}, 'A token entered here is encrypted with your Windows account and stays on this PC.'),
-    h('div', {className: 'act'}, save, test, off, haSaid)]).parts;
-
-  const hello = h('div', {className: 'card hello', hidden: true}, h('b', null, 'Welcome to Agent Dial'), h('p', null, 'Apps on this PC are found by themselves. Open a row to connect more; all of it is optional.'));
-  live(s => s.first, f => hello.hidden = !f);
-  return [h('h1', null, 'Apps'), h('p', null, 'Choose whose agents show on the dial, and where they run.'), hello,
-    h('div', {className: 'card'},
+  return h('div', {className: 'card'},
       app('herdr', 'Herdr', 'terminal', [h('h3', null, 'On this PC'), h('p', null, 'Nothing to set up. Install Herdr and start your agents in it, then restart Agent Dial.'),
         h('h3', null, 'On other machines'), h('p', {style: 'margin:0'}, 'Install Herdr there, then add the machine below. Its agents show while they are working or need you.')]),
       app('t3', 'T3 Code', 'chat', [h('h3', null, 'On this PC'), h('p', null, 'Nothing to set up. Open T3 Code once and its threads appear.'),
@@ -344,23 +322,55 @@ function apps() {
       app('codex', 'Codex', 'braces', [h('h3', null, 'On this PC'), steps('Press Connect. It adds a few hooks to Codex\u2019s settings and leaves the rest alone.',
           ['In the Codex app, open Settings, then Hooks, and trust them. In a terminal, use ', code('/hooks'), '.'], 'Start a new session. It appears on the dial from its first prompt.'),
         h('div', {className: 'act'}, codexOn, codexOff, codexSaid),
-        h('h3', null, 'What the dial can do'), h('p', {style: 'margin:0'}, 'The same as for Claude Code: status, last reply, and typing into its window.')])),
-    h('p', {className: 'note'}, 'Sessions inside Herdr or T3 Code are listed there, never twice. Any other agent appears through Herdr.'),
-    h('h2', null, 'Other machines'), machines, h('h2', null, 'Smart home'), h('div', {className: 'card'}, home)];
+        h('h3', null, 'What the dial can do'), h('p', {style: 'margin:0'}, 'The same as for Claude Code: status, last reply, and typing into its window.')]));
 }
 
-function dial() {
-  const count = h('b'), word = h('span'), face = h('div', {className: 'face', role: 'img'}, count, word), title = h('h3'), text = h('p');
-  const reset = h('button', {className: 'btn', type: 'button', onclick: () => act('reset_dial')}, 'Restart the dial');
-  live(s => [s.link, s.agents], ([link, a]) => {
-    const [n, w, c] = a['need you'] ? [a['need you'], a['need you'] === 1 ? 'needs you' : 'need you', '#ffa51f'] : a.working ? [a.working, 'working', '#3b9eff'] : a.done ? [a.done, 'done', '#35d07f'] : [a.idle, 'idle', '#52525b'];
-    count.textContent = link ? n : '\u2013'; word.textContent = link ? w : 'offline'; face.style.setProperty('--hue', link ? c : '#333338');
-    face.setAttribute('aria-label', link ? `${n} ${w}` : 'offline');
-    title.textContent = link ? 'Connected over ' + link : 'Dial not found';
-    const parts = Object.entries(a).filter(([, v]) => v).map(([k, v]) => `${v} ${k === 'need you' && v === 1 ? 'needs you' : k}`);
-    text.textContent = link ? parts.join(', ') || 'No agents right now' : 'Plug it in by USB; it is found by itself.'; reset.hidden = link !== 'USB'; });
-  const out = h('small'), range = h('input', {type: 'range', min: 5, max: 100, step: 5, id: 'bright', 'aria-label': 'Brightness', oninput: () => out.textContent = range.value + '%', onchange: () => act('brightness', {percent: +range.value})});
-  live(s => s.brightness, b => { if (!range.matches(':active')) { range.value = b; out.textContent = b + '%'; } });
+function machineCard() {
+  const machines = h('div', {className: 'card'}), host = h('input', {className: 'text', placeholder: 'name@machine', 'aria-label': 'Machine', autocomplete: 'off', spellcheck: false}), hostSaid = said();
+  const more = opens('plus', 'Add a machine', 'Over SSH, using your own key', [], [
+    steps(['If you have no key yet, run ', code('ssh-keygen -t ed25519'), ' in a terminal.'],
+      ['Add the contents of ', code('.ssh\\id_ed25519.pub'), ' to ', code('.ssh/authorized_keys'), ' on the machine.'],
+      ['Connect once with ', code('ssh name@machine'), ' and accept its fingerprint.'], 'Enter the same name@machine here.'),
+    h('div', {className: 'act', style: 'flex-wrap:nowrap'}, host, doer('Check and add', hostSaid, 'Checking...', () => call('add_machine', {host: host.value}), true)), h('p', {style: 'margin:8px 0 0'}, hostSaid)]);
+  live(s => s.machines, list => machines.replaceChildren(...list.map(m => row('server', m.host, h('small', null, status(m.state, m.text)),
+    h('button', {className: 'btn quiet', type: 'button', 'aria-label': 'Remove ' + m.host, onclick: () => act('remove_machine', {host: m.host})}, 'Remove'))), ...more.parts));
+  return machines;
+}
+
+function homeCard() {
+  const small = h('small'), haSaid = said(), addr = field('Address', {placeholder: 'http://192.168.1.5:8123'}), token = field('Token', {type: 'password'});
+  const light = field('Light', h('select')), printer = field('Printer', h('select'));
+  const op = h('input', {type: 'checkbox', onchange: () => opForm.hidden = !op.checked});
+  const opHost = field('SSH machine', {placeholder: 'Empty for this PC'}), opVault = field('Vault', {}), opItem = field('Item', {});
+  const opForm = h('div', {className: 'form', hidden: true}, opVault.parts, opItem.parts, opHost.parts);
+  const cfg = () => ({url: addr.box.value, light: light.box.value, printer: printer.box.value, token_host: op.checked ? opHost.box.value : '', token_vault: op.checked ? opVault.box.value : '', token_item: op.checked ? opItem.box.value : ''});
+  const fill = (box, list, now) => { const all = [['', 'None'], ...list]; if (now && !all.some(x => x[0] === now)) all.push([now, now]);
+    box.replaceChildren(...all.map(([v, t]) => h('option', {value: v, selected: v === now}, t))); };
+  const test = doer('Test', haSaid, 'Trying...', async () => { const f = await call('test_home', {cfg: cfg(), token: token.box.value});
+    fill(light.box, f.lights, light.box.value); fill(printer.box, f.printers, printer.box.value);
+    return `Connected. Choose from ${f.lights.length} light${f.lights.length === 1 ? '' : 's'} and ${f.printers.length} printer${f.printers.length === 1 ? '' : 's'}.`; });
+  const save = doer('Save', haSaid, 'Saving...', () => call('save_home', {cfg: cfg(), token: token.box.value}), true);
+  const off = h('button', {className: 'btn quiet', type: 'button', onclick: () => act('remove_home')}, 'Disconnect');
+  live(s => [s.home.set, s.home.on], ([set, on]) => { off.hidden = !set; small.replaceChildren(...status(set ? on ? 'on' : 'off' : '', set ? on ? 'Connected' : 'Not reachable, or the token is missing' : 'Lights and 3D printer')); });
+  live(s => [s.home.cfg, s.home.token], ([c, kept]) => { addr.box.value = c.url || ''; fill(light.box, [], c.light || ''); fill(printer.box, [], c.printer || '');
+    opHost.box.value = c.token_host || ''; opVault.box.value = c.token_vault || ''; opItem.box.value = c.token_item || ''; op.checked = !!c.token_item; opForm.hidden = !op.checked;
+    token.box.placeholder = kept ? 'Saved. Leave empty to keep it.' : c.token_item ? 'Read from 1Password' : ''; });
+  const home = opens('house', 'Home Assistant', small, [], [
+    steps('In Home Assistant, open your profile, then Security.', 'Under Long-lived access tokens, create one named Agent Dial and copy it.', 'Enter it here, press Test, then choose a light and printer.'),
+    h('div', {className: 'form'}, addr.parts, token.parts, light.parts, printer.parts),
+    h('label', {className: 'check'}, op, 'Read the token with the 1Password CLI instead'), opForm,
+    h('p', {style: 'margin-top:12px'}, 'A token entered here is encrypted with your Windows account and stays on this PC.'),
+    h('div', {className: 'act'}, save, test, off, haSaid)]).parts;
+  return h('div', {className: 'card'}, home);
+}
+
+function apps() {
+  return [h('h1', null, 'Apps'), h('p', null, 'Choose whose agents show on the dial, and where they run.'), agentRows(''),
+    h('p', {className: 'note'}, 'Sessions inside Herdr or T3 Code are listed there, never twice. Any other agent appears through Herdr.'),
+    h('h2', null, 'Other machines'), machineCard(), h('h2', null, 'Smart home'), homeCard()];
+}
+
+function wifiCard() {
   const net = field('Network', {}), pass = field('Password', {type: 'password'}), wifiSaid = said();
   const send = (name, busy) => async () => { const p = pass.box.value; pass.box.value = ''; return call('wifi', {name, password: p}); };
   const wifi = opens('wifi', 'Wi-Fi', 'Use the dial without its cable', [], [
@@ -368,10 +378,25 @@ function dial() {
     h('div', {className: 'form'}, net.parts, pass.parts),
     h('div', {className: 'act'}, doer('Send to dial', wifiSaid, 'Sending...', () => { if (!net.box.value.trim()) throw new Error('Enter the network name.'); return send(net.box.value)(); }, true),
       doer('Forget Wi-Fi', wifiSaid, 'Sending...', () => send('')()), wifiSaid)]).parts;
+  return h('div', {className: 'card'}, wifi);
+}
+
+function dial() {
+  const count = h('b'), word = h('span'), face = h('div', {className: 'face', role: 'img'}, count, word), title = h('h3'), text = h('p');
+  const reset = h('button', {className: 'btn', type: 'button', onclick: () => act('reset_dial')}, 'Restart the dial');
+  live(s => [s.link, s.agents, s.dial], ([link, a, dial]) => {
+    const [n, w, c] = a['need you'] ? [a['need you'], a['need you'] === 1 ? 'needs you' : 'need you', '#ffa51f'] : a.working ? [a.working, 'working', '#3b9eff'] : a.done ? [a.done, 'done', '#35d07f'] : [a.idle, 'idle', '#52525b'];
+    count.textContent = link ? n : '\u2013'; word.textContent = link ? w : 'offline'; face.style.setProperty('--hue', link ? c : '#333338');
+    face.setAttribute('aria-label', link ? `${n} ${w}` : 'offline');
+    title.textContent = link ? 'Connected over ' + link : 'Dial not found';
+    const parts = Object.entries(a).filter(([, v]) => v).map(([k, v]) => `${v} ${k === 'need you' && v === 1 ? 'needs you' : k}`);
+    text.textContent = link ? parts.join(', ') || 'No agents right now' : 'Plug it in by USB; it is found by itself.'; if (dial === 'firmware') { title.textContent = 'This dial needs its firmware'; text.textContent = 'It is plugged in but does not answer. Run setup from the General page for the steps.'; } reset.hidden = link !== 'USB'; });
+  const out = h('small'), range = h('input', {type: 'range', min: 5, max: 100, step: 5, id: 'bright', 'aria-label': 'Brightness', oninput: () => out.textContent = range.value + '%', onchange: () => act('brightness', {percent: +range.value})});
+  live(s => s.brightness, b => { if (!range.matches(':active')) { range.value = b; out.textContent = b + '%'; } });
   return [h('h1', null, 'Dial'), h('p', null, 'The screen on your desk and how it behaves.'),
     h('div', {className: 'card'}, h('div', {className: 'hero'}, face, h('div', null, title, text, reset))),
     h('h2', null, 'Screen and behavior'), settings('dial', row(null, 'Brightness', out, range)),
-    h('h2', null, 'Connection'), h('div', {className: 'card'}, wifi)];
+    h('h2', null, 'Connection'), wifiCard()];
 }
 
 function voice() {
@@ -387,7 +412,140 @@ function general() {
   return [h('h1', null, 'General'), h('p', null, 'Alerts and the program itself.'), settings('general'), h('h2', null, 'Troubleshooting'),
     h('div', {className: 'card'}, row(null, 'Log', 'What Agent Dial has been doing. Prompts are not recorded.', b('Open', 'open_log')),
       row(null, 'Settings folder', 'Everything on these pages, as files', b('Open', 'open_folder')),
+      row(null, 'Setup guide', 'Go through the first steps again', h('button', {className: 'btn', type: 'button', onclick: () => startSetup()}, 'Run setup')),
       row(null, 'Restart Agent Dial', 'Auto-approve turns off when it restarts', b('Restart', 'restart')))];
+}
+
+// -- the setup guide: shown the first time, and again from General
+function setupDial() {
+  const now = h('div', {className: 'row'}), help = h('div', {className: 'pad'});
+  live(s => [s.dial, s.link], ([d, link]) => {
+    const [dot, title, text] = {
+      ready: ['on', 'Your dial is connected', `Over ${link}. You're ready for the next step.`],
+      waiting: ['', 'Checking the dial', 'Waiting for it to answer...'],
+      firmware: ['off', 'Your dial needs its firmware', "It's plugged in, but it doesn't have the Agent Dial firmware yet, or another program is using it."],
+    }[d] || ['off', 'Looking for your dial', 'Plug it in with a USB data cable. Some cables only charge, so try another one if nothing happens.'];
+    now.replaceChildren(h('div', {className: 'tile'}, icon('dial')), h('div', {className: 'what'}, h('b', null, status(dot, title)), h('small', null, text)));
+    help.hidden = d === 'ready' || d === 'waiting';
+  });
+  help.append(h('p', null, 'A new display comes with its maker\u2019s firmware, so you have to put the Agent Dial firmware on it once:'),
+    steps(['Download ', code('agent-dial-firmware-\u2026.bin'), ' from the same page as this app.'], 'Quit Agent Dial from the ring icon by the clock, because only one program can use the dial at a time.',
+      'Follow the steps in the guide to write the firmware.', 'Open Agent Dial again. Setup carries on by itself.'),
+    h('div', {className: 'act', style: 'margin-top:14px'}, h('button', {className: 'btn', type: 'button', onclick: () => act('open_guide')}, 'Open the firmware guide')));
+  return ['Connect your dial', 'Plug the dial into this PC. You can switch it to Wi-Fi later.', h('div', {className: 'card'}, now, help)];
+}
+
+function setupAgents() {
+  const names = {claude: 'Claude Code', codex: 'Codex', t3: 'T3 Code', herdr: 'Herdr'}, found = h('b'), next = h('small'), list = h('ol');
+  live(s => [s.apps, s.codex, s.agents], ([a, codex, n]) => {
+    const here = Object.keys(names).filter(k => a[k].there), count = Object.values(n).reduce((x, y) => x + y, 0);
+    found.textContent = here.length ? 'Found on this PC: ' + here.map(k => names[k]).join(', ') : 'No supported apps found on this PC yet';
+    next.textContent = count ? `${count} agent${count === 1 ? ' is' : 's are'} showing on the dial right now.` : here.length ? 'No agents are showing yet. Start a session and it appears here.' : 'You need at least one of the apps below.';
+    const todo = [];
+    if (!here.length) todo.push('Install Claude Code, Codex, T3 Code or Herdr, and open it once.', 'Press Look again.');
+    if (a.claude.there) todo.push('Claude Code: nothing to set up. Open a session in its app or a terminal.');
+    if (a.codex.there && !codex) todo.push('Codex: open its row below and press Connect, then trust the hooks in Codex.');
+    if (a.t3.there) todo.push('T3 Code: your threads show up by themselves. Press Connect in its row if you want to mark them done from the dial.');
+    if (a.herdr.there) todo.push('Herdr: nothing to set up. Start your agents in it.');
+    list.replaceChildren(...todo.map(t => h('li', null, h('span', null, t))));
+  });
+  return ['Choose your agents', 'Agent Dial looks for these apps on this PC. Turn off any you don\u2019t want on the dial.',
+    h('div', {className: 'card'}, row('apps', null, h('div', null, found, next), h('button', {className: 'btn', type: 'button', onclick: () => act('restart')}, 'Look again')), h('div', {className: 'pad'}, list)),
+    h('h2', null, 'Apps'), agentRows('setup-')];
+}
+
+function setupVoice() {
+  const mic = h('div'), ok = said(), heard = h('div', {className: 'heard', role: 'status', hidden: true}), model = h('small');
+  live(s => s.settings.find(x => x.key === 'microphone'), m => { const c = control(m); c.id = 'setup-mic'; mic.replaceChildren(c); }, true);
+  const go = h('button', {className: 'btn main', type: 'button', onclick: async () => {
+    go.disabled = true; heard.hidden = true; ok.className = 'said'; ok.textContent = 'Listening. Say something...';
+    const later = setTimeout(() => ok.textContent = 'Writing it down...', 4200);
+    try { const text = await call('try_voice'); heard.textContent = '\u201c' + text + '\u201d'; heard.hidden = false; ok.className = 'said good'; ok.textContent = 'It works.'; }
+    catch (e) { ok.className = 'said bad'; ok.textContent = e.message; }
+    clearTimeout(later); go.disabled = state.voice !== 'ready';
+  }}, 'Test it');
+  const again = h('button', {className: 'btn', type: 'button', onclick: () => act('load_voice')}, 'Try again');
+  live(s => s.voice, v => {
+    model.replaceChildren(...status({ready: 'on', failed: 'off'}[v] || '', {ready: 'Ready', failed: 'It could not be downloaded. Check your internet connection.'}[v] || 'Getting ready. The first time, it downloads about 500 MB.'));
+    go.disabled = v !== 'ready'; again.hidden = v !== 'failed'; });
+  return ['Set up your voice', 'You hold the knob and talk to send a prompt. Speech is turned into text on this PC, and recordings are never saved.',
+    h('div', {className: 'card'}, row(null, 'Speech model', model, again), row('voice', 'Microphone', 'The one on this PC. The dial has no part in the sound.', mic),
+      row(null, 'Test', ok, go), heard),
+    h('p', {className: 'note'}, 'The test records for four seconds. It isn\u2019t sent to an agent.')];
+}
+
+function setupExtras() {
+  return ['Add extras', 'These are all optional, and you can set them up later in the app.',
+    h('h2', null, 'Control a light and follow a 3D print'), homeCard(), h('h2', null, 'Use the dial without its cable'), wifiCard(),
+    h('h2', null, 'Show agents that run on other machines'), machineCard()];
+}
+
+const TRY = [['turn', 'Turn the knob', 'This chooses an agent.'], ['press', 'Press the knob', 'This reads the agent\u2019s last reply, or opens its question.'],
+  ['hold', 'Hold the knob, then let go', 'This is how you talk to an agent. The ring turns red while it listens.'], ['swipe', 'Swipe the screen', 'This changes page, to usage limits, lights or volume.']];
+const RING = [['b', '#ffa51f', 'Amber', 'An agent needs you'], ['w', '#3b9eff', 'Blue', 'Agents are working'], ['d', '#35d07f', 'Green', 'An agent is done']];
+let practicing = false, askedAt = 0;
+const tried = new Set();
+// While the last step is open: keep practice going, and look often so each action is ticked at once.
+function practice() {
+  if (practicing && state.dial === 'ready' && (state.lesson === null || Date.now() - askedAt > 5000)) askedAt = Date.now(), call('lesson', {on: true}).catch(() => {});
+}
+function setPractice(on) {
+  if (on === practicing) return;
+  practicing = on; askedAt = 0;
+  if (on) tried.clear(), clearTimeout(poll.t), poll(); else call('lesson', {on: false}).catch(() => {});
+}
+function setupUse() {
+  const card = h('div', {className: 'card'}), top = h('div', {className: 'pad', role: 'status'}), lamps = {}, start = h('div'), shown = said();
+  const rows = TRY.map(([id, title, text]) => { const mark = h('div', {className: 'tick'}); const r = row(null, title, text); r.prepend(mark); card.append(r); return [id, mark, r]; });
+  live(s => [s.lesson, s.dial], ([done, dial]) => {
+    for (const d of done || []) tried.add(d);
+    const next = TRY.find(([id]) => !tried.has(id));
+    rows.forEach(([id, mark, r], i) => { const ok = tried.has(id); mark.className = 'tick' + (ok ? ' ok' : ''); mark.replaceChildren(ok ? icon('check') : String(i + 1));
+      mark.setAttribute('aria-label', ok ? 'Done' : 'To do'); r.classList.toggle('now', dial === 'ready' && next?.[0] === id); });
+    top.textContent = dial !== 'ready' ? 'Connect the dial to practice. You can also just read through these.' : next ? 'Try each one on your dial. Nothing is recorded or sent while you practice.' : 'You\u2019ve got it. Now see what the lights mean.';
+  });
+  const play = h('button', {className: 'btn', type: 'button', onclick: async () => {
+    play.disabled = true;
+    try {
+      for (const [status,, name, text] of RING) {
+        await call('lights', {status}); lamps[status].classList.add('now'); shown.textContent = `${name}: ${text.toLowerCase()}`;
+        await new Promise(r => setTimeout(r, 2700)); lamps[status].classList.remove('now');
+      }
+      shown.textContent = '';
+    } catch (e) { toast(e.message); }
+    for (const l of Object.values(lamps)) l.classList.remove('now');
+    play.disabled = state.dial !== 'ready';
+  }}, 'Show me on the dial');
+  live(s => s.dial, d => play.disabled = d !== 'ready');
+  const ring = RING.map(([status, color, name, text]) => lamps[status] = h('div', {className: 'row low'}, h('i', {className: 'lamp', style: 'background:' + color}), h('div', {className: 'what'}, h('b', null, name), h('small', null, text))));
+  live(s => s.settings.find(x => x.key === 'start_with_windows'), w => { const c = control(w); c.id = 'setup-start'; start.replaceChildren(c); }, true);
+  card.prepend(top);
+  return ['Try the dial', 'Do each of these on the dial to get a feel for it.', card,
+    h('h2', null, 'What the light ring means'), h('div', {className: 'card'}, ring), h('div', {className: 'act', style: 'margin-top:12px'}, play, shown),
+    h('h2', null, 'Later'), h('div', {className: 'card'}, row(null, 'Start with Windows', 'Agent Dial keeps running by the clock', start),
+      row(null, 'Open this app again', 'From the Start menu, or the ring icon by the clock'))];
+}
+
+const SETUP = [setupDial, setupAgents, setupVoice, setupExtras, setupUse];
+let setupParts = null;
+function showStep(n) { setPractice(n === SETUP.length - 1); setupParts.forEach((p, i) => p.hidden = i !== n); $('main').scrollTop = 0; setupParts[n].querySelector('h1').focus(); }
+function startSetup() {
+  if (!setupParts) {
+    const finish = async () => { setPractice(false); document.body.classList.remove('setup'); setupParts.forEach(p => p.hidden = true); go('apps'); await act('setup', {on: false}); };
+    setupParts = SETUP.map((build, i) => {
+      const [title, about, ...body] = build(), last = i === SETUP.length - 1;
+      const next = h('button', {className: 'btn main', type: 'button', onclick: () => last ? finish() : showStep(i + 1)}, last ? 'Finish' : 'Continue');
+      if (!i) live(s => s.dial, d => next.textContent = d === 'ready' ? 'Continue' : 'Continue without the dial');
+      return h('section', {hidden: true, 'aria-label': 'Setup'}, h('ol', {className: 'steps', 'aria-hidden': 'true'}, SETUP.map((_, j) => h('li', {className: j <= i ? 'past' : ''}))),
+        h('div', {className: 'count'}, `Step ${i + 1} of ${SETUP.length}`), h('h1', {tabIndex: -1, style: 'outline:0'}, title), h('p', null, about), body,
+        h('div', {className: 'ends'}, last ? h('span', {className: 'skip'}) : h('button', {className: 'btn quiet skip', type: 'button', onclick: finish}, 'Skip setup'),
+          i ? h('button', {className: 'btn', type: 'button', onclick: () => showStep(i - 1)}, 'Back') : null, next));
+    });
+    $('main').append(...setupParts);
+    if (state) for (const w of watchers) w(true);
+  }
+  for (const p of Object.values(made)) p.section.hidden = true;
+  document.body.classList.add('setup'); showStep(0);
 }
 
 // -- put together
@@ -401,20 +559,24 @@ for (const [n, [title, build]] of Object.entries(pages)) {
   $('nav').append(made[n].button); $('main').append(made[n].section);
 }
 const foot = h('div', {className: 'foot', role: 'status'}); $('nav').append(foot);
-live(s => s.link, l => foot.replaceChildren(...status(l ? 'on' : 'off', l ? 'Dial on ' + l : 'Dial not found')));
+live(s => [s.link, s.dial], ([l, d]) => foot.replaceChildren(...status(l && d !== 'firmware' ? 'on' : 'off', !l ? 'Dial not found' : d === 'firmware' ? 'Dial needs firmware' : 'Dial on ' + l)));
 go('apps');
 
 async function poll() {
+  const mine = poll.n = (poll.n || 0) + 1;       // a newer call takes over from an older one
   try {
+    const fresh = !state;
     await call('state');
+    if (fresh && state.setup) startSetup();
     if (leaving && leaving.run !== state.run) leaving = null;
     if (waiting && !leaving) cover();
+    practice();
   }
   catch (e) {
     if (e.old) cover('This window is out of date', e.message, true);
     else if (!waiting || leaving && Date.now() - leaving.at > 30000) leaving = null, cover('Agent Dial is not running', 'Start it from the Start menu. This window then carries on by itself.', true);
   }
-  setTimeout(poll, waiting ? 700 : 2000);
+  if (mine === poll.n) poll.t = setTimeout(poll, waiting ? 700 : practicing ? 300 : 2000);
 }
 poll();
 </script>

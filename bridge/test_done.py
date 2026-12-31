@@ -70,7 +70,8 @@ def dial(status):
     app = agent_dial.App.__new__(agent_dial.App)
     app.cleared, app.sources, app.key, app.page = set(), [src], ("h", "p"), agent_dial.AGENTS
     app.cfg, app.auto, app.t3, app.job, app.records = {"quick_prompts": ["Go"]}, set(), T3(), 0, 0
-    app.pressed_at = app.pressing = None
+    app.pressed_at = app.pressing = app.practice_down = None
+    app.lesson, app.learned, app.demo = 0, set(), ("", 0)
     app.recording, app.held_at, app.choice, app.sheet, app.actions, app.until = False, 0, 0, [], [], 0
     app.state, app.text, app.done = "idle", "", []
     app.audio = types.SimpleNamespace(talk=lambda *on: None, mic_muted=False)
@@ -145,4 +146,20 @@ assert app.done and app.records == 0                                 # but a slo
 app = dial("d")
 app.home, app.limits, app.limits_read = None, [], time.time()
 assert app.pages() == [agent_dial.AGENTS, agent_dial.VOLUME]
+
+# Practice in the setup guide notices every action, but records, opens and sends nothing
+app = dial("b")
+app.saved, app.save, app.slip, app.slip_at = {}, lambda: None, 0, 0
+app.practice(True)
+app.from_dial({"e": "down"}), app.from_dial({"e": "up"})
+assert app.learned == {"press"} and app.state == "idle" and app.records == 0
+app.from_dial({"e": "down"})
+app.practice_down -= 1
+app.from_dial({"e": "held"})
+assert app.state == "listen"                                         # shown, though nothing is recorded
+app.from_dial({"e": "up"}), app.from_dial({"e": "cw"})
+assert app.learned == {"press", "hold", "turn"} and app.state == "idle" and app.records == 0 and not app.done
+app.practice(False)
+press_knob(app)
+assert app.state != "idle" and not app.lesson                        # back to normal
 print("ok")

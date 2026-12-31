@@ -1,5 +1,5 @@
 # Build dist\Agent-Dial-Setup-<version>.exe. Needs setup.ps1 once, and: winget install JRSoftware.InnoSetup
-param([string]$Version = '0.1.0')
+param([string]$Version = '0.2.0')
 $ErrorActionPreference = 'Stop'
 $python = "$PSScriptRoot\.venv\Scripts\python.exe"
 $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" |
@@ -9,6 +9,8 @@ if (-not $iscc) { throw 'Inno Setup not found. Run: winget install JRSoftware.In
 if ($LASTEXITCODE) { throw 'The auto-approve tests failed.' }
 & $python "$PSScriptRoot\bridge\test_done.py"
 if ($LASTEXITCODE) { throw 'The mark-done tests failed.' }
+& $python "$PSScriptRoot\bridge\test_home.py"
+if ($LASTEXITCODE) { throw 'The Home Assistant token tests failed.' }
 & $python -m PyInstaller --noconfirm --clean --windowed --log-level WARN --name 'Agent Dial' `
     --icon "$PSScriptRoot\bridge\agent-dial.ico" --paths "$PSScriptRoot\bridge" --collect-data faster_whisper --add-data "$PSScriptRoot\bridge\window.html;." `
     --hidden-import comtypes.stream --exclude-module esptool `

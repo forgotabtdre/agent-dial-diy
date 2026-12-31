@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 import unicodedata
+import webbrowser
 from ctypes import wintypes
 from multiprocessing.connection import Client, Listener
 from pathlib import Path
@@ -58,6 +59,11 @@ CONFIG_FILE = DATA / "config.json"
 STATE_FILE = DATA / "state.json"      # pairing key and brightness; never committed
 PIPE = r"\\.\pipe\agent-dial"
 CONTEXT_FULL = 70      # percent from which an agent's context use is shown on its page
+LESSON_S = 90          # practice ends this long after the guide last asked for it; a hidden window asks once a minute
+DEMO_S = 3             # how long each color shows
+TRY_S = 4              # how long the setup guide's microphone test records
+ANSWER_DIAL_S = 15     # a dial is asked every 10 s, so one that is silent for longer has other firmware
+GUIDE = "https://github.com/forgotabtdre/agent-dial-diy#1-put-the-firmware-on-the-dial"
 MAX_AGENTS = 15        # the dial shows 16 entries; one is this PC's window
 STATUS = {"working": "w", "blocked": "b", "done": "d", "idle": "i"}
 REMOTE_PATH = 'PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; export PATH; '
@@ -551,6 +557,7 @@ def type_text(text):
 # ---------------------------------------------------------------- Voice
 
 class Voice:
+    failed = False                # the model could not be loaded, such as with no internet the first time
     devices = threading.RLock()   # PortAudio's device list, which is remade when it has gone stale
 
     def __init__(self, cfg):
@@ -576,7 +583,12 @@ class Voice:
             if self.model is None or self.loaded != self.cfg["whisper_model"]:
                 from faster_whisper import WhisperModel
                 started, self.loaded = time.time(), self.cfg["whisper_model"]
-                self.model = WhisperModel(self.loaded, device="cpu", compute_type="int8")
+                try:
+                    self.model = WhisperModel(self.loaded, device="cpu", compute_type="int8")
+                except Exception:
+                    self.failed = True
+                    raise
+                self.failed = False
                 log.info("speech model ready in %.1fs", time.time() - started)
         return self.model
 
@@ -652,8 +664,8 @@ class Voice:
 class Hooks:
     """What the window may ask and do. Called from its server's threads, so changes go through the app's queue."""
 
-    def __init__(self, app, first=False):
-        self.app, self.first, self.run = app, first, time.time()
+    def __init__(self, app):
+        self.app, self.run, self.testing = app, time.time(), threading.Lock()
 
     def on_loop(self, fn):
         """Run fn on the app's own loop and wait for it, so the state sent back already shows it."""
@@ -684,8 +696,11 @@ class Hooks:
         shown = [a["status"] for _, a in app.entries()[:-1]]
         return {
             "run": self.run,           # changes with a restart
-            "first": self.first,
+            "setup": bool(app.saved.get("setup")),       # the guide has not been finished yet
             "link": link.kind if link else "",
+            "dial": app.dial_state(),
+            "lesson": sorted(app.learned) if app.lesson else None,
+            "voice": "ready" if app.voice.model else "failed" if app.voice.failed else "loading",
             "brightness": app.saved.get("brightness", 60),
             "agents": {name: shown.count(s) for s, name in (("b", "need you"), ("w", "working"), ("d", "done"), ("i", "idle"))},
             "apps": {"herdr": self.agents_app("Herdr"), "t3": self.agents_app("T3 Code"),
@@ -708,13 +723,13 @@ class Hooks:
               for s in found if s.online and s is not self.app.t3_links}
         up |= {l["label"] for l in self.app.t3_links.links if l["status"] == "reachable"
                and self.app.t3_links.online} if kind == "T3 Code" else set()
-        if not self.app.cfg[settings.APPS[kind]]:
-            return {"shown": False, "state": "", "text": "Hidden from the dial"}
-        if up:
-            return {"shown": True, "state": "on", "text": "Connected on " + ", ".join(sorted(up, key=lambda h: (h != "This PC", h)))
-                    .replace("This PC", "this PC")}
         there = kind in self.app.installed
-        return {"shown": True, "state": "off" if there else "", "text": "Installed, but not running" if there else "Not found on this PC"}
+        if not self.app.cfg[settings.APPS[kind]]:
+            return {"shown": False, "there": there, "state": "", "text": "Hidden from the dial"}
+        if up:
+            return {"shown": True, "there": there, "state": "on", "text": "Connected on " + ", ".join(sorted(up, key=lambda h: (h != "This PC", h)))
+                    .replace("This PC", "this PC")}
+        return {"shown": True, "there": there, "state": "off" if there else "", "text": "Installed, but not running" if there else "Not found on this PC"}
 
     def own_app(self, kind):
         """Claude Code and Codex outside Herdr and T3 Code."""
@@ -731,7 +746,7 @@ class Hooks:
         else:
             n = len(source.agents)
             state, text = "on", f"{n} session{'' if n == 1 else 's'} in its own app or a terminal" if n else "No sessions open right now"
-        return {"shown": shown, "state": state, "text": text}
+        return {"shown": shown, "there": source is not None, "state": state, "text": text}
 
     def machine(self, host):
         mine = [s for s in self.app.sources if host in (s.host, getattr(s, "machine", None))]
@@ -772,6 +787,56 @@ class Hooks:
             save_config({"quick_prompts": found})
         self.on_loop(go)
         return "Saved."
+
+    # -- the setup guide
+    def setup(self, on):
+        def go():
+            self.app.saved["setup"] = bool(on)
+            self.app.save()
+        self.on_loop(go)
+
+    def lesson(self, on):
+        self.on_loop(lambda: self.app.practice(on))
+
+    def lights(self, status):
+        """Show on the dial and its ring what an agent with this status looks like."""
+        if status not in ("b", "w", "d"):
+            raise ValueError("Unknown status.")
+        self.on_loop(lambda: setattr(self.app, "demo", (status, time.time() + DEMO_S)))
+
+    def open_guide(self):
+        webbrowser.open(GUIDE)
+
+    def load_voice(self):
+        self.app.voice.failed = False
+        threading.Thread(target=self.app.voice.load, daemon=True).start()
+
+    def try_voice(self):
+        """Record a few seconds and return what was heard. Nothing is kept or sent anywhere."""
+        if self.app.voice.model is None:
+            raise ValueError("The speech model isn't ready yet.")
+        if self.app.audio.mic_muted:
+            raise ValueError("Your microphone is muted in Windows. Unmute it and try again.")
+        if not self.testing.acquire(blocking=False):
+            raise ValueError("A test is already running.")
+        try:
+            ear = Voice(self.app.cfg)            # its own recording, so a held knob isn't disturbed
+            try:
+                ear.start()
+                time.sleep(TRY_S)
+            except Exception as e:
+                log.error("microphone test failed: %s", e)
+                raise RuntimeError("The microphone didn't open. Choose another one.") from None
+            finally:
+                silent, audio = ear.silent(), ear.stop()
+            if silent:
+                raise RuntimeError("No sound came in. Check that it's the right microphone.")
+            heard = self.app.voice.transcribe(audio)
+        finally:
+            self.testing.release()
+        if not heard:
+            raise RuntimeError("No words were heard. Try again, a little closer.")
+        return heard
 
     # -- machines
     def check_host(self, host):
@@ -847,7 +912,7 @@ class Hooks:
         _, ha = connections.check("", cfg)
         if not ha:
             raise ValueError("Enter the address first.")
-        if "token_host" not in ha and not token and not self.app.vault.load("home_assistant"):
+        if "token_item" not in ha and not token and not self.app.vault.load("home_assistant"):
             raise ValueError("Enter a token first.")
         if not token.isprintable() or " " in token:
             raise ValueError("The token should be one long word.")
@@ -920,6 +985,9 @@ class App:
         for key in ("pet", "sounds"):          # kept with the pairing key until 1.0
             if key in self.saved:
                 self.cfg[key] = self.saved.pop(key)
+        self.lesson, self.learned = 0, set()   # practicing until this time, and what has been tried
+        self.practice_down, self.demo = None, ("", 0)
+        self.linked_at, self.answered = 0, False       # a board with other firmware links but never answers
         self.sensor = False        # whether the dial has the presence sensor
         self.limits, self.limit_at, self.limits_read = [], 0, 0
         self.window = None         # serves the page the app's window shows
@@ -971,9 +1039,17 @@ class App:
             self.voice.model = None        # the big one is a long download
             threading.Thread(target=self.voice.load, daemon=True).start()
 
+    def dial_state(self):
+        """"ready", "waiting" for its first answer, "firmware" when it gives none, or "" with no dial."""
+        if not self.link:
+            return ""
+        return "ready" if self.answered else "waiting" if time.time() - self.linked_at < ANSWER_DIAL_S else "firmware"
+
     def serve_window(self, first=False):
         """From the start and at the same address as last time, for a window that is still open."""
-        self.window = connections.Window(Hooks(self, first), DATA / "window", self.saved.get("window", ""))
+        self.window = connections.Window(Hooks(self), DATA / "window", self.saved.get("window", ""))
+        if first:
+            self.saved["setup"] = True       # until the guide is finished or skipped
         self.saved["window"] = self.window.address()
         self.save()
 
@@ -993,6 +1069,41 @@ class App:
 
     def leave(self, restart=False):
         self.leaving = "restart" if restart else "quit"
+
+    # -- the setup guide's practice: presses and holds are only noticed, so nothing is recorded, sent or answered
+    def practice(self, on):
+        """The guide asks again every few seconds, so practice ends by itself if its window closes."""
+        if on and not self.lesson:
+            if self.state != "idle" or self.pressed_at:
+                return
+            self.learned = set()
+        self.lesson = time.time() + LESSON_S if on else 0
+        if not on:
+            self.end_practice()
+
+    def end_practice(self):
+        self.lesson, self.practice_down, self.demo = 0, None, ("", 0)
+        if self.state == "listen":
+            self.state = "idle"          # not set(): the microphone was never opened
+
+    def practiced(self, event):
+        """Whether practice deals with this event, instead of what it normally does."""
+        now = time.time()
+        if event in ("cw", "ccw", "next", "prev"):
+            self.learned.add("turn" if event in ("cw", "ccw") else "swipe")
+            return False                 # harmless, so it really happens
+        if event == "down":
+            self.practice_down = now
+        elif event == "held" and self.practice_down and now - self.practice_down >= HOLD_S:
+            self.state = "listen"        # what it looks like, without recording
+        elif event == "up" and self.practice_down:
+            self.learned.add("hold" if now - self.practice_down >= HOLD_S else "press")
+            self.practice_down = None
+            if self.state == "listen":
+                self.state = "idle"
+        elif event == "click":
+            self.learned.add("press")
+        return True
 
     # -- view
     def pages(self):
@@ -1073,6 +1184,13 @@ class App:
         return keys.index(self.key) if self.key in keys else len(keys) - 1
 
     def frame(self):
+        status, until = self.demo
+        if time.time() < until:
+            return self.real_frame() | {"a": [["Example", "This PC", status, 0, ""]], "sel": 0, "v": "idle", "txt": "", "pg": AGENTS,
+                                        "di": 0, "dark": False, "dim": False}
+        return self.real_frame()
+
+    def real_frame(self):
         es = self.entries()
         pages = self.pages()
         if self.page not in pages:
@@ -1621,7 +1739,8 @@ class App:
     def adopt(self, link):
         if self.link:
             self.drop()
-        self.link = link
+        self.link, self.linked_at = link, time.time()
+        self.answered = link.kind != "USB"        # over Wi-Fi, only a paired dial connects at all
         threading.Thread(target=self.reader, args=(link,), daemon=True).start()
         log.info("dial connected over %s (%s)", link.kind, link.where)
 
@@ -1637,12 +1756,17 @@ class App:
             self.voice.stop()
             self.recording, self.pressed_at = False, None
             self.set("idle")
+        elif self.practice_down:
+            self.practice_down, self.state = None, "idle"
 
     def from_dial(self, msg):
+        self.answered = True
         handler = {"cw": lambda: self.turn(1), "ccw": lambda: self.turn(-1), "down": self.down, "up": self.up,
                    "held": self.held, "hold": self.hold, "click": self.tap,
                    "next": lambda: self.swipe(1), "prev": lambda: self.swipe(-1)}.get(msg.get("e"))
-        if handler:
+        if handler and self.lesson and self.practiced(msg["e"]):
+            self.used_at = time.time()
+        elif handler:
             self.used_at = time.time()
             handler()
         elif msg.get("e") == "stat":
@@ -1703,6 +1827,8 @@ class App:
                 if self.state == "confirm":
                     log.info("prompt timed out without a press")
                 self.set("idle")
+            if self.lesson and now > self.lesson:
+                self.end_practice()
             self.go_home(now)
             self.warn_limits()
             if self.link is None:
@@ -1825,7 +1951,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", handlers=handlers)
     logging.getLogger("faster_whisper").setLevel(logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    first = not CONFIG_FILE.exists() and not (ROOT / CONFIG_FILE.name).exists()
+    first = not CONFIG_FILE.exists()
     try:
         app = App(load_config())
     except SystemExit as e:

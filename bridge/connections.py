@@ -19,7 +19,7 @@ OP = ("token_host", "token_vault", "token_item")
 PAGE = Path(__file__).with_name("window.html")
 TITLE = "Agent Dial"
 ACTIONS = {"state", "change", "show", "brightness", "prompts", "add_machine", "remove_machine", "t3_connect", "t3_disconnect", "codex_connect", "codex_disconnect",
-           "t3_add", "test_home", "save_home", "remove_home", "wifi", "reset_dial", "restart", "open_log", "open_folder"}
+           "t3_add", "test_home", "save_home", "remove_home", "wifi", "setup", "lesson", "lights", "open_guide", "load_voice", "try_voice", "reset_dial", "restart", "open_log", "open_folder"}
 
 
 def lines(text):
@@ -42,8 +42,10 @@ def check(hosts, ha):
         raise ValueError("The Home Assistant address should look like http://192.168.1.5:8123")
     if not any(ha.get(k) for k in OP):        # the token is in this PC's own store
         ha = {k: v for k, v in ha.items() if k not in OP}
-    elif not HOST.fullmatch(ha["token_host"]) or not ha["token_vault"] or not ha["token_item"]:
-        raise ValueError("Fill in where the Home Assistant token is kept in 1Password.")
+    elif not ha["token_vault"] or not ha["token_item"]:
+        raise ValueError("Enter the 1Password vault and item.")
+    elif ha["token_host"] and not HOST.fullmatch(ha["token_host"]):
+        raise ValueError("Check the SSH machine, or leave it empty to use 1Password on this PC.")
     if not re.fullmatch(r"(light\.\w+)?", ha["light"]) or not re.fullmatch(r"\w*", ha["printer"]):
         raise ValueError("Check the light and printer names.")
     return remotes, ha

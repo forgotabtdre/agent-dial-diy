@@ -39,7 +39,7 @@ the dial, so if you're updating, you'll have to set up Wi-Fi again.
 3. Run this from the folder with the download, using your port and the file's version:
 
    ```powershell
-   py -m esptool --port COM3 --baud 921600 write-flash 0 agent-dial-firmware-0.1.0.bin
+   py -m esptool --port COM3 --baud 921600 write-flash 0 agent-dial-firmware-0.2.0.bin
    ```
 
 ### 2. Install the app
@@ -47,8 +47,16 @@ the dial, so if you're updating, you'll have to set up Wi-Fi again.
 Run `Agent-Dial-Setup-<version>.exe`. It doesn't need administrator rights. The installer isn't signed, so Windows may
 warn you about an unknown publisher.
 
-The app opens by itself the first time and finds the dial over USB. After that, open it from the Start menu or the ring
-icon by the clock. It downloads a speech model (about 500 MB) the first time.
+The first time it opens, a setup guide takes you through five steps:
+
+1. **Dial:** checks that it's connected and has the right firmware.
+2. **Agents:** finds Claude Code, Codex, T3 Code and Herdr on your PC, and tells you what each one needs.
+3. **Voice:** lets you pick a microphone and test it. The speech model (about 500 MB) downloads in the background.
+4. **Extras:** Home Assistant, Wi-Fi and other machines. These are optional.
+5. **Practice:** you try each control on the dial and see what the light colors mean. Nothing is recorded or sent.
+
+You can skip it, or run it again from the General page. After that, open the app from the Start menu or the ring icon by
+the clock.
 
 To uninstall it, use Windows Settings. Your settings folder, `%LOCALAPPDATA%\Agent Dial`, stays behind.
 
@@ -192,10 +200,10 @@ where you also enter an access token.
 There are two ways to give it the token:
 
 - **Paste it into the app.** It's saved on your PC, encrypted with your Windows account.
-- **Read it with the [1Password CLI](https://developer.1password.com/docs/cli/).** Agent Dial runs `op` over SSH on another
-  machine, so the CLI has to be installed and signed in there. Tick "Read the token from 1Password on another machine", then
-  enter the SSH machine, vault and item. The token has to be in the item's `credential` field. Agent Dial only keeps it in
-  memory.
+- **Read it with the [1Password CLI](https://developer.1password.com/docs/cli/).** Install the CLI on your PC and connect it
+  to the 1Password app. Then tick "Read the token with the 1Password CLI instead" and enter the vault and item. The token has
+  to be in the item's `credential` field. Agent Dial only keeps it in memory, so 1Password may ask you to approve it each time
+  Agent Dial starts. If you use the CLI on another machine, enter that machine too, and Agent Dial runs it there over SSH.
 
 If your Home Assistant address starts with `http://`, the token crosses your network unencrypted either way.
 
@@ -287,7 +295,7 @@ Set-ExecutionPolicy -Scope Process Bypass   # lets this terminal run the scripts
 .\setup.ps1                      # once: build tools, about 8 GB on disk
 .\build.ps1 -Flash               # builds the firmware and writes it to the dial
 .\start.ps1                      # runs the app from source
-.\package.ps1 -Version 0.1.0     # builds the installer into dist
+.\package.ps1 -Version 0.2.0     # builds the installer into dist
 ```
 
 - Quit Agent Dial from the menu by the clock before you flash the dial or run `start.ps1`.

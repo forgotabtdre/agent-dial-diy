@@ -7,6 +7,7 @@ import json
 import logging
 import queue
 import shlex
+import shutil
 import subprocess
 import threading
 import time
@@ -170,18 +171,26 @@ class Home(threading.Thread):
 
     # -- worker
     def read_token(self):
-        if not self.cfg.get("token_host"):
+        if not self.cfg.get("token_item"):
             token = self.kept()
             if not token:
-                raise RuntimeError("no token yet; add it under Connections in the menu")
+                raise RuntimeError("no token yet; add it in the app, under Apps, Home Assistant")
             return token
+        if not self.cfg.get("token_host"):       # on this PC; 1Password may ask for approval first
+            op = shutil.which("op")
+            if not op:
+                raise RuntimeError("The 1Password CLI isn't installed on this PC.")
+            return self.from_op([op, "item", "get", self.cfg["token_item"], "--vault", self.cfg["token_vault"],
+                                 "--fields", "credential", "--reveal"], 90)
         cmd = ('PATH="$HOME/.local/bin:$PATH"; op item get ' + shlex.quote(self.cfg["token_item"]) +
                " --vault " + shlex.quote(self.cfg["token_vault"]) + " --fields credential --reveal")
-        r = subprocess.run(self.ssh + ["-n", self.cfg["token_host"], cmd], capture_output=True, timeout=45,
-                           creationflags=self.flags)
+        return self.from_op(self.ssh + ["-n", self.cfg["token_host"], cmd], 45)
+
+    def from_op(self, command, wait):
+        r = subprocess.run(command, capture_output=True, timeout=wait, stdin=subprocess.DEVNULL, creationflags=self.flags)
         token = r.stdout.decode().strip()
         if r.returncode or not token.isprintable() or " " in token or not token:
-            raise RuntimeError("could not read the token from 1Password")
+            raise RuntimeError("1Password did not give the token. Check that its CLI is signed in, and the vault and item.")
         return token
 
     def post(self, path, body):
