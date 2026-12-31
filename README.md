@@ -149,9 +149,6 @@ Then approve Agent Dial in the browser. It can read threads, send to them and se
 Some things still have to be done in T3 Code itself: approvals, multi-select questions, and several questions at once.
 Pressing the knob opens a thread's project, not the thread. A prompt sent to a busy thread waits for its next turn.
 
-The **Usage limits** page shows how much of your plan is used and when it resets. It only appears if T3 Code has those
-numbers, and they can be out of date. The dial warns you once when a limit reaches 90%.
-
 Agent Dial reads T3 Code's database, so a T3 Code update could break it. If threads disappear after an update, check the
 log.
 
@@ -159,6 +156,17 @@ log.
 
 You can add machines that run Herdr or T3 Code under Apps, Other machines. Agent Dial reads them over SSH, so
 `ssh <host>` has to work without asking for a password. For T3 Code, the machine also needs `python3` and `t3`.
+
+## Usage limits
+
+The Usage limits page shows how much of your plan you've used and when it resets. Turn the knob to see each limit. They're
+also in the menu by the clock.
+
+When a limit reaches 90%, the PC chimes and the dial opens this page if it isn't in use. It warns you once until the
+limit resets. You can change the percentage or turn the warning off in the app.
+
+For now, the numbers come from T3 Code, so you need it installed and turned on in the app to see this page. They're from the
+last time T3 Code checked, and the page tells you when they're old.
 
 ## Auto-approve
 
