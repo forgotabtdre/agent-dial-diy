@@ -12,11 +12,13 @@ from serial.tools import list_ports
 PORT = 7333
 
 
+def boards():
+    """[(serial number, port)] of what may be a dial. Every board with this kind of chip has the same USB id."""
+    return [((p.serial_number or p.device).upper(), p.device) for p in list_ports.comports() if (p.vid, p.pid) == (0x303A, 0x1001)]
+
+
 def find_port(want_serial=""):
-    ports = [p for p in list_ports.comports() if (p.vid, p.pid) == (0x303A, 0x1001)]
-    if want_serial:
-        ports = [p for p in ports if (p.serial_number or "").upper() == want_serial.upper()]
-    return ports[0].device if ports else None
+    return next((port for serial, port in boards() if not want_serial or serial == want_serial.upper()), None)
 
 
 class UsbLink:

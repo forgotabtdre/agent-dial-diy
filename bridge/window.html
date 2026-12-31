@@ -99,6 +99,7 @@ code{font:12.5px "Cascadia Mono",Consolas,monospace;background:var(--tile);borde
 .form label{font-size:13.5px}
 .form select{width:100%;max-width:none}
 .act{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+progress{width:100%;height:8px;accent-color:var(--accent);display:block;margin:0 0 10px}
 .said{font-size:13px;color:var(--dim)}.said.good{color:var(--good)}.said.bad{color:var(--bad)}
 .check{display:flex;gap:9px;align-items:center;font-size:13.5px;margin:14px 0 2px;cursor:pointer}
 .check input{width:16px;height:16px;accent-color:var(--accent)}
@@ -381,6 +382,43 @@ function wifiCard() {
   return h('div', {className: 'card'}, wifi);
 }
 
+// Puts the firmware that comes with the app on the dial.
+function flasher(pre) {
+  const about = h('p'), pick = h('select', {id: pre + 'board', 'aria-label': 'Which board is the dial', onchange: () => { chose = true; draw(); }}), which = h('div', null,
+    h('p', null, 'More than one board like this is plugged in. Choose the dial. If you\u2019re not sure, unplug the others.'), h('div', {style: 'margin-bottom:12px'}, pick));
+  const bar = h('progress', {max: 100, 'aria-label': 'Writing the firmware'}), ok = said(), hand = h('button', {className: 'btn quiet', type: 'button', onclick: () => act('open_guide')}, 'Do it by hand');
+  const go = h('button', {className: 'btn main', type: 'button', onclick: async () => {
+    const board = state.boards.find(b => b.serial === pick.value);
+    if (!board.dial && !confirm(`This replaces everything on the board on ${board.port}. Only continue if it\u2019s your CrowPanel 1.46" dial.`)) return;
+    go.disabled = true; wrote = false;
+    try { await call('flash', {serial: board.serial}); wrote = true; } catch (e) { toast(e.message); draw(); }
+  }});
+  let before = '', wrote = false, chose = false;
+  function draw() {
+    const {boards, fw, flash, dial} = state, busy = dial === 'flashing', board = boards.find(b => b.serial === pick.value), known = !!board?.dial;
+    which.hidden = busy || boards.length < 2; bar.hidden = !busy; bar.value = flash.percent;
+    go.hidden = busy || !boards.length || !fw.new; go.disabled = !board || dial === 'waiting';
+    go.textContent = !known ? 'Flash the dial' : fw.old ? 'Update to ' + fw.new : 'Flash again';
+    about.textContent = busy ? 'Leave the dial plugged in and Agent Dial open.' : !fw.new ? 'This copy of Agent Dial came without the firmware.'
+      : !boards.length ? 'Plug the dial into this PC to put firmware on it.'
+      : known ? 'It takes about half a minute. The dial keeps its Wi-Fi.' : 'This puts the Agent Dial firmware on it and takes about half a minute. It replaces what\u2019s on the dial now, and you can go back later.';
+    ok.className = 'said' + (busy ? '' : flash.error ? ' bad' : ' good');
+    ok.textContent = busy ? flash.percent ? flash.percent + '%' : 'Checking the dial...' : flash.error || (wrote ? 'The firmware is on the dial.' : '');
+    hand.hidden = busy || !(flash.error || !fw.new);
+  }
+  live(s => [s.boards, s.fw, s.flash, s.dial], ([boards]) => {
+    const list = JSON.stringify(boards);
+    if (list !== before) {
+      const kept = chose && boards.find(b => b.serial === pick.value) || boards.find(b => b.dial) || (boards.length === 1 ? boards[0] : null);
+      before = list;
+      pick.replaceChildren(h('option', {value: ''}, 'Choose a board'), ...boards.map(b => h('option', {value: b.serial}, `${b.port}, ${b.serial}${b.dial ? ' (your dial)' : ''}`)));
+      pick.value = kept?.serial || '';
+    }
+    draw();
+  });
+  return h('div', null, about, which, bar, h('div', {className: 'act'}, go, ok, hand));
+}
+
 function dial() {
   const count = h('b'), word = h('span'), face = h('div', {className: 'face', role: 'img'}, count, word), title = h('h3'), text = h('p');
   const reset = h('button', {className: 'btn', type: 'button', onclick: () => act('reset_dial')}, 'Restart the dial');
@@ -390,13 +428,16 @@ function dial() {
     face.setAttribute('aria-label', link ? `${n} ${w}` : 'offline');
     title.textContent = link ? 'Connected over ' + link : 'Dial not found';
     const parts = Object.entries(a).filter(([, v]) => v).map(([k, v]) => `${v} ${k === 'need you' && v === 1 ? 'needs you' : k}`);
-    text.textContent = link ? parts.join(', ') || 'No agents right now' : 'Plug it in by USB; it is found by itself.'; if (dial === 'firmware') { title.textContent = 'This dial needs its firmware'; text.textContent = 'It is plugged in but does not answer. Run setup from the General page for the steps.'; } reset.hidden = link !== 'USB'; });
+    text.textContent = link ? parts.join(', ') || 'No agents right now' : 'Plug it in by USB; it is found by itself.'; if (dial === 'firmware') { title.textContent = 'This dial needs its firmware'; text.textContent = 'It is plugged in but does not answer. Put the firmware on it below.'; } if (dial === 'flashing') { title.textContent = 'Putting the firmware on it'; text.textContent = 'Leave it plugged in.'; } reset.hidden = link !== 'USB'; });
   const out = h('small'), range = h('input', {type: 'range', min: 5, max: 100, step: 5, id: 'bright', 'aria-label': 'Brightness', oninput: () => out.textContent = range.value + '%', onchange: () => act('brightness', {percent: +range.value})});
   live(s => s.brightness, b => { if (!range.matches(':active')) { range.value = b; out.textContent = b + '%'; } });
+  const has = h('small');
+  live(s => s.fw, fw => has.textContent = !fw.new ? '' : !fw.has ? `Version ${fw.new} comes with this app` : fw.old ? `The dial has ${fw.has}. Version ${fw.new} is ready.` : `The dial has ${fw.has}, which is up to date.`);
   return [h('h1', null, 'Dial'), h('p', null, 'The screen on your desk and how it behaves.'),
     h('div', {className: 'card'}, h('div', {className: 'hero'}, face, h('div', null, title, text, reset))),
     h('h2', null, 'Screen and behavior'), settings('dial', row(null, 'Brightness', out, range)),
-    h('h2', null, 'Connection'), wifiCard()];
+    h('h2', null, 'Connection'), wifiCard(),
+    h('h2', null, 'Firmware'), h('div', {className: 'card'}, row('dial', 'Dial firmware', has), h('div', {className: 'pad'}, flasher('')))];
 }
 
 function voice() {
@@ -419,19 +460,17 @@ function general() {
 // -- the setup guide: shown the first time, and again from General
 function setupDial() {
   const now = h('div', {className: 'row'}), help = h('div', {className: 'pad'});
-  live(s => [s.dial, s.link], ([d, link]) => {
+  live(s => [s.dial, s.link, s.fw.old, !s.boards.length && !s.flash.error], ([d, link, old, none]) => {
     const [dot, title, text] = {
       ready: ['on', 'Your dial is connected', `Over ${link}. You're ready for the next step.`],
       waiting: ['', 'Checking the dial', 'Waiting for it to answer...'],
-      firmware: ['off', 'Your dial needs its firmware', "It's plugged in, but it doesn't have the Agent Dial firmware yet, or another program is using it."],
+      firmware: ['off', 'Your dial needs its firmware', "It's plugged in, but it doesn't have the Agent Dial firmware yet."],
+      flashing: ['', 'Putting the firmware on your dial', 'Setup carries on by itself when it\u2019s done.'],
     }[d] || ['off', 'Looking for your dial', 'Plug it in with a USB data cable. Some cables only charge, so try another one if nothing happens.'];
     now.replaceChildren(h('div', {className: 'tile'}, icon('dial')), h('div', {className: 'what'}, h('b', null, status(dot, title)), h('small', null, text)));
-    help.hidden = d === 'ready' || d === 'waiting';
+    help.hidden = !d && none || d === 'waiting' || d === 'ready' && !old;
   });
-  help.append(h('p', null, 'A new display comes with its maker\u2019s firmware, so you have to put the Agent Dial firmware on it once:'),
-    steps(['Download ', code('agent-dial-firmware-\u2026.bin'), ' from the same page as this app.'], 'Quit Agent Dial from the ring icon by the clock, because only one program can use the dial at a time.',
-      'Follow the steps in the guide to write the firmware.', 'Open Agent Dial again. Setup carries on by itself.'),
-    h('div', {className: 'act', style: 'margin-top:14px'}, h('button', {className: 'btn', type: 'button', onclick: () => act('open_guide')}, 'Open the firmware guide')));
+  help.append(flasher('setup-'));
   // Which way up, tried on the dial itself; its picture turns at once.
   const way = h('div'), turned = h('div', null, h('h2', null, 'Which way up'), h('div', {className: 'card'},
     row(null, 'Turn the picture', 'Put the dial in its stand and look at its screen. If the text isn\u2019t upright, try another one.', way)));
@@ -568,7 +607,7 @@ for (const [n, [title, build]] of Object.entries(pages)) {
   $('nav').append(made[n].button); $('main').append(made[n].section);
 }
 const foot = h('div', {className: 'foot', role: 'status'}); $('nav').append(foot);
-live(s => [s.link, s.dial], ([l, d]) => foot.replaceChildren(...status(l && d !== 'firmware' ? 'on' : 'off', !l ? 'Dial not found' : d === 'firmware' ? 'Dial needs firmware' : 'Dial on ' + l)));
+live(s => [s.link, s.dial], ([l, d]) => foot.replaceChildren(...status(d === 'flashing' ? '' : l && d !== 'firmware' ? 'on' : 'off', d === 'flashing' ? 'Writing firmware' : !l ? 'Dial not found' : d === 'firmware' ? 'Dial needs firmware' : 'Dial on ' + l)));
 go('apps');
 
 async function poll() {
@@ -585,7 +624,7 @@ async function poll() {
     if (e.old) cover('This window is out of date', e.message, true);
     else if (!waiting || leaving && Date.now() - leaving.at > 30000) leaving = null, cover('Agent Dial is not running', 'Start it from the Start menu. This window then carries on by itself.', true);
   }
-  if (mine === poll.n) poll.t = setTimeout(poll, waiting ? 700 : practicing ? 300 : 2000);
+  if (mine === poll.n) poll.t = setTimeout(poll, waiting ? 700 : practicing ? 300 : state?.dial === 'flashing' ? 500 : 2000);
 }
 poll();
 </script>

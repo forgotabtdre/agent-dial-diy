@@ -29,13 +29,14 @@ import psutil
 import approve
 import connections
 import direct
+import flash
 import question
 import reply
 import settings
 import t3code
 import t3link
 from home import Home, choices
-from link import UsbLink, WifiLink, find_port
+from link import UsbLink, WifiLink, boards, find_port
 from pcaudio import PcAudio
 from practice import Practice
 from sound import Chimes, quiet
@@ -64,7 +65,7 @@ LESSON_S = 90          # practice ends this long after the guide last asked for 
 DEMO_S = 3             # how long each color shows
 TRY_S = 4              # how long the setup guide's microphone test records
 ANSWER_DIAL_S = 15     # a dial is asked every 10 s, so one that is silent for longer has other firmware
-GUIDE = "https://github.com/forgotabtdre/agent-dial-diy#1-put-the-firmware-on-the-dial"
+GUIDE = "https://github.com/forgotabtdre/agent-dial-diy#flash-the-firmware-by-hand"
 MAX_AGENTS = 15        # the dial shows 16 entries; one is this PC's window
 STATUS = {"working": "w", "blocked": "b", "done": "d", "idle": "i"}
 REMOTE_PATH = 'PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; export PATH; '
@@ -666,7 +667,7 @@ class Hooks:
     """What the window may ask and do. Called from its server's threads, so changes go through the app's queue."""
 
     def __init__(self, app):
-        self.app, self.run, self.testing = app, time.time(), threading.Lock()
+        self.app, self.run, self.testing, self.writing = app, time.time(), threading.Lock(), threading.Lock()
 
     def on_loop(self, fn):
         """Run fn on the app's own loop and wait for it, so the state sent back already shows it."""
@@ -684,6 +685,9 @@ class Hooks:
         return self._restart()
 
     def _restart(self, **changes):
+        if self.app.flashing:
+            raise ValueError("Wait until the firmware is on the dial.")
+
         def go():
             if changes:
                 save_config(changes)
@@ -700,6 +704,9 @@ class Hooks:
             "setup": bool(app.saved.get("setup")),       # the guide has not been finished yet
             "link": link.kind if link else "",
             "dial": app.dial_state(),
+            "boards": [{"serial": serial, "port": port, "dial": bool(link and app.answered and link.where == port)} for serial, port in app.boards],
+            "fw": {"has": app.fw, "new": flash.version(), "old": flash.older(app.fw, flash.version())},
+            "flash": app.flash,
             "lesson": app.lesson.view() if app.lesson else None,
             "voice": "ready" if app.voice.model else "failed" if app.voice.failed else "loading",
             "brightness": app.saved.get("brightness", 60),
@@ -807,6 +814,59 @@ class Hooks:
 
     def open_guide(self):
         webbrowser.open(GUIDE)
+
+    def flash(self, serial):
+        """Put the app's own firmware on this board. Returns at once; the state then tells how it goes."""
+        app = self.app
+        port = dict(app.boards).get(serial)
+        if not port:
+            raise ValueError("That board isn't plugged in anymore.")
+        if not flash.version():
+            raise ValueError("This copy of Agent Dial came without the firmware.")
+        if app.recording:
+            raise ValueError("The dial is recording. Let go of the knob first.")
+        if not self.writing.acquire(blocking=False):
+            raise ValueError("The firmware is already being written.")
+        keep = bool(app.link and app.answered and app.link.where == port)      # an update: the dial keeps its Wi-Fi
+        app.flash = {"percent": 0, "error": ""}
+        with app.usb:                    # from here on, the connector leaves the port alone
+            app.flashing = True
+        threading.Thread(target=self._flash, args=(serial, keep), daemon=True).start()
+
+    def _flash(self, serial, keep):
+        app = self.app
+
+        def go():
+            app.practice(False)
+            app.drop()
+            if len(app.boards) > 1 or app.cfg["dial_serial"]:            # so the app stays with this one
+                app.cfg["dial_serial"] = serial
+                save_config({"dial_serial": serial})
+
+        def port():
+            until = time.time() + 5
+            while time.time() < until:
+                if found := find_port(serial):       # by serial number each time: a port can change
+                    return found
+                time.sleep(0.3)
+            raise RuntimeError("The dial was unplugged. Plug it back in and try again.")
+        error = ""
+        try:
+            self.on_loop(go)
+            log.info("flashing firmware %s, %s", flash.version(), "keeping the dial's settings" if keep else "from scratch")
+            flash.check(port())
+            time.sleep(1.5)              # it has just restarted
+            flash.write(port(), keep, lambda n: app.flash.update(percent=n))
+            log.info("firmware written")
+        except RuntimeError as e:
+            error = str(e)
+        except Exception as e:
+            log.exception("flashing failed")
+            error = f"The firmware couldn't be written ({type(e).__name__}). See the log."
+        finally:
+            app.flash = {"percent": 0, "error": error}
+            app.flashing = False
+            self.writing.release()
 
     def load_voice(self):
         self.app.voice.failed = False
@@ -999,6 +1059,9 @@ class App:
                 self.cfg[key] = self.saved.pop(key)
         self.lesson, self.lesson_until, self.demo = None, 0, ("", 0)      # the setup guide's practice and light demo
         self.linked_at, self.answered = 0, False       # a board with other firmware links but never answers
+        self.fw = ""               # the dial's firmware version, once it has said so over USB
+        self.boards, self.usb = [], threading.Lock()   # what is plugged in; held to open a port
+        self.flashing, self.flash = False, {"percent": 0, "error": ""}
         self.sensor = False        # whether the dial has the presence sensor
         self.limits, self.limit_at, self.limits_read = [], 0, 0
         self.window = None         # serves the page the app's window shows
@@ -1051,7 +1114,9 @@ class App:
             threading.Thread(target=self.voice.load, daemon=True).start()
 
     def dial_state(self):
-        """"ready", "waiting" for its first answer, "firmware" when it gives none, or "" with no dial."""
+        """"ready", "waiting" for its first answer, "firmware" when it gives none, "flashing", or "" with no dial."""
+        if self.flashing:
+            return "flashing"
         if not self.link:
             return ""
         return "ready" if self.answered else "waiting" if time.time() - self.linked_at < ANSWER_DIAL_S else "firmware"
@@ -1682,13 +1747,15 @@ class App:
         while True:
             link, held = None, self.link
             try:
-                if held is None or held.kind != "USB":
-                    name = find_port(self.cfg["dial_serial"])
-                    if name:
-                        link = UsbLink(name)
+                with self.usb:
+                    self.boards = boards()
+                    if not self.flashing and (held is None or held.kind != "USB"):
+                        name = find_port(self.cfg["dial_serial"])
+                        if name:
+                            link = UsbLink(name)
             except OSError:
                 pass
-            if link is None and held is None and self.saved.get("key"):
+            if not self.flashing and link is None and held is None and self.saved.get("key"):
                 for host in filter(None, (self.saved.get("ip"), "agent-dial.local")):
                     try:
                         link = WifiLink(host, bytes.fromhex(self.saved["key"]))
@@ -1726,15 +1793,19 @@ class App:
                 time.sleep(2)
 
     def adopt(self, link):
+        if self.flashing:                # opened just before
+            link.close()
+            return
         if self.link:
             self.drop()
+        self.fw = ""
         self.link, self.linked_at = link, time.time()
         self.answered = link.kind != "USB"        # over Wi-Fi, only a paired dial connects at all
         threading.Thread(target=self.reader, args=(link,), daemon=True).start()
         log.info("dial connected over %s (%s)", link.kind, link.where)
 
     def drop(self):
-        link, self.link = self.link, None
+        link, self.link, self.fw = self.link, None, ""
         if link:
             log.info("dial disconnected")
             try:
@@ -1748,6 +1819,8 @@ class App:
 
     def from_dial(self, msg):
         self.answered = True
+        if m := re.fullmatch(r"agent-dial (\d+\.\d+)", str(msg.get("fw", ""))):
+            self.fw = m[1]
         handler = {"cw": lambda: self.turn(1), "ccw": lambda: self.turn(-1), "down": self.down, "up": self.up,
                    "held": self.held, "hold": self.hold, "click": self.tap,
                    "next": lambda: self.swipe(1), "prev": lambda: self.swipe(-1)}.get(msg.get("e"))
@@ -1775,7 +1848,7 @@ class App:
         for job in (self.voice.load, self.connector, self.control):
             threading.Thread(target=job, daemon=True).start()
         last, sent_at, asked = None, 0, 0
-        while not self.leaving:
+        while not self.leaving or self.flashing:         # stopping halfway would leave the dial without firmware
             try:
                 kind, value = self.q.get(timeout=0.05)
             except queue.Empty:

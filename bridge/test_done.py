@@ -191,4 +191,34 @@ app.voice = types.SimpleNamespace(model=True, transcribe=lambda audio: "hello")
 agent_dial.Voice = lambda cfg: types.SimpleNamespace(start=lambda: None, stop=lambda: b"", silent=lambda: app.audio.mic_muted)
 assert agent_dial.Hooks(app).try_voice() == "hello" and talked == [True, False] and app.audio.mic_muted
 agent_dial.Voice = real
+
+# Writing the firmware: the app lets go of the port first, and only a dial it knows keeps its Wi-Fi
+import threading
+
+
+def flashed(answered, others=(), fails=None):
+    app, did, saved = dial("i"), [], {}
+    link = types.SimpleNamespace(kind="USB", where="COM3", close=lambda: did.append("closed"))
+    app.link, app.answered, app.fw, app.flashing, app.usb = link, answered, "5.10" if answered else "", False, threading.Lock()
+    app.boards, app.cfg["dial_serial"], app.flash = [("AA", "COM3"), *others], "", {"percent": 0, "error": ""}
+    app.q = types.SimpleNamespace(put=lambda job: job[1]())
+    agent_dial.save_config, agent_dial.find_port = saved.update, lambda serial: dict(app.boards).get(serial)
+
+    def write(port, keep, percent):
+        assert app.flashing and app.link is None and app.dial_state() == "flashing"
+        did.append((port, keep))
+        if fails:
+            raise RuntimeError(fails)
+    agent_dial.flash = types.SimpleNamespace(version=lambda: "5.11", check=lambda port: did.append("checked"), write=write)
+    hooks = agent_dial.Hooks(app)
+    hooks.flash("AA")
+    with hooks.writing:                  # until it has finished
+        pass
+    assert not app.flashing
+    return did, saved, app.flash["error"]
+
+
+assert flashed(True) == (["closed", "checked", ("COM3", True)], {}, "")
+assert flashed(False, [("BB", "COM5")]) == (["closed", "checked", ("COM3", False)], {"dial_serial": "AA"}, "")
+assert flashed(False, fails="Try again.")[2] == "Try again."
 print("ok")
