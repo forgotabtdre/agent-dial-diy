@@ -312,7 +312,10 @@ If the app can't write the firmware, you can do it yourself. This erases everyth
 
 ## Go back to Elecrow's firmware
 
-Elecrow publishes the factory firmware, schematics and 3D files in its
+On the app's Dial page, press **Go back to stock**. The app downloads the factory firmware from Elecrow, checks it and writes
+it to the dial. This also erases the dial's Wi-Fi. If you're done with Agent Dial, quit or uninstall it afterwards.
+
+To do it by hand instead: Elecrow publishes the factory firmware, schematics and 3D files in its
 [CrowPanel 1.46" repository](https://github.com/Elecrow-RD/CrowPanel-1.46inch-HMI-ESP32-Rotary-Display). Quit Agent Dial, then
 run this with your port:
 

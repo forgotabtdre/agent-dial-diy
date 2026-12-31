@@ -196,7 +196,7 @@ agent_dial.Voice = real
 import threading
 
 
-def flashed(answered, others=(), fails=None):
+def flashed(answered, others=(), fails=None, stock=None):
     app, did, saved = dial("i"), [], {}
     link = types.SimpleNamespace(kind="USB", where="COM3", close=lambda: did.append("closed"))
     app.link, app.answered, app.fw, app.flashing, app.usb = link, answered, "5.10" if answered else "", False, threading.Lock()
@@ -204,21 +204,30 @@ def flashed(answered, others=(), fails=None):
     app.q = types.SimpleNamespace(put=lambda job: job[1]())
     agent_dial.save_config, agent_dial.find_port = saved.update, lambda serial: dict(app.boards).get(serial)
 
-    def write(port, keep, percent):
+    def download():
+        assert app.link is link              # a failed download leaves the dial as it was
+        if not stock:
+            raise RuntimeError("No internet")
+        return stock
+
+    def write(port, image, keep, percent):
         assert app.flashing and app.link is None and app.dial_state() == "flashing"
-        did.append((port, keep))
+        did.append((port, image, keep))
         if fails:
             raise RuntimeError(fails)
-    agent_dial.flash = types.SimpleNamespace(version=lambda: "5.11", check=lambda port: did.append("checked"), write=write)
+    agent_dial.flash = types.SimpleNamespace(version=lambda: "5.11", check=lambda port: did.append("checked"), write=write,
+                                             stock=download, IMAGE=types.SimpleNamespace(read_bytes=lambda: "ours"))
     hooks = agent_dial.Hooks(app)
-    hooks.flash("AA")
+    hooks.flash("AA", stock is not None)
     with hooks.writing:                  # until it has finished
         pass
     assert not app.flashing
     return did, saved, app.flash["error"]
 
 
-assert flashed(True) == (["closed", "checked", ("COM3", True)], {}, "")
-assert flashed(False, [("BB", "COM5")]) == (["closed", "checked", ("COM3", False)], {"dial_serial": "AA"}, "")
+assert flashed(True) == (["closed", "checked", ("COM3", "ours", True)], {}, "")
+assert flashed(False, [("BB", "COM5")]) == (["closed", "checked", ("COM3", "ours", False)], {"dial_serial": "AA"}, "")
 assert flashed(False, fails="Try again.")[2] == "Try again."
+assert flashed(True, stock="theirs") == (["closed", "checked", ("COM3", "theirs", False)], {}, "")
+assert flashed(True, stock="") == ([], {}, "No internet")
 print("ok")

@@ -1,13 +1,15 @@
-"""Puts the firmware that comes with the app on the dial.
+"""Puts the firmware that comes with the app on the dial, or the maker's own back.
 
 The writing is done by Espressif's esptool, run as a program of its own.
 """
+import hashlib
 import logging
 import re
 import subprocess
 import sys
 import tempfile
 import threading
+import urllib.request
 from functools import lru_cache
 from pathlib import Path
 
@@ -18,6 +20,10 @@ if FROZEN:                                   # put there by package.ps1
 else:                                        # put there by build.ps1
     IMAGE = Path(__file__).parents[1] / "firmware/build/agent_dial.ino.merged.bin"
     TOOL = [sys.executable, "-m", "esptool"]
+# Elecrow's own file, from the version of their repository this was checked against. It has no license, so it isn't included.
+STOCK = ("https://raw.githubusercontent.com/Elecrow-RD/CrowPanel-1.46inch-HMI-ESP32-Rotary-Display/"
+         "67bd5959f2fed1d1ca54aac636f1564dd148b311/factory_firmware/firmware/RotaryScreen_1_46_ESP32S3_16MB_merged.bin")
+STOCK_SHA256 = "a19d0791915d7bf4e098c4388c402b202f067aa18c66ec787de13995972835cd"
 SAVED = 0x9000, 0xE000       # the dial's own settings: Wi-Fi, pairing and which way up
 SECTOR = 4096
 LIMIT_S = 180
@@ -32,6 +38,19 @@ def version():
     except OSError:
         return ""
     return found[1].decode() if found else ""
+
+
+def stock():
+    """The firmware the dial came with."""
+    try:
+        with urllib.request.urlopen(STOCK, timeout=20) as r:
+            image = r.read(1 << 25)
+    except OSError as e:
+        log.error("stock firmware: %s", e)
+        raise RuntimeError("Elecrow's firmware couldn't be downloaded, so the dial wasn't changed. Check your internet connection.") from None
+    if hashlib.sha256(image).hexdigest() != STOCK_SHA256:
+        raise RuntimeError("The download from Elecrow isn't the file it should be, so the dial wasn't changed.")
+    return image
 
 
 def older(has, new):
@@ -86,9 +105,9 @@ def check(port):
         raise RuntimeError("That board isn't the dial, so nothing was written to it.")
 
 
-def write(port, keep, percent):
-    """Write the firmware. esptool checks each part after writing it, then restarts the dial."""
-    todo = parts(IMAGE.read_bytes(), keep)
+def write(port, image, keep, percent):
+    """Write this firmware. esptool checks each part after writing it, then restarts the dial."""
+    todo = parts(image, keep)
     total = sum(len(data) for _, data in todo)
 
     def heard(line):

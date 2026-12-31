@@ -387,23 +387,25 @@ function flasher(pre) {
   const about = h('p'), pick = h('select', {id: pre + 'board', 'aria-label': 'Which board is the dial', onchange: () => { chose = true; draw(); }}), which = h('div', null,
     h('p', null, 'More than one board like this is plugged in. Choose the dial. If you\u2019re not sure, unplug the others.'), h('div', {style: 'margin-bottom:12px'}, pick));
   const bar = h('progress', {max: 100, 'aria-label': 'Writing the firmware'}), ok = said(), hand = h('button', {className: 'btn quiet', type: 'button', onclick: () => act('open_guide')}, 'Do it by hand');
-  const go = h('button', {className: 'btn main', type: 'button', onclick: async () => {
+  const start = async stock => {
     const board = state.boards.find(b => b.serial === pick.value);
-    if (!board.dial && !confirm(`This replaces everything on the board on ${board.port}. Only continue if it\u2019s your CrowPanel 1.46" dial.`)) return;
-    go.disabled = true; wrote = false;
-    try { await call('flash', {serial: board.serial}); wrote = true; } catch (e) { toast(e.message); draw(); }
-  }});
-  let before = '', wrote = false, chose = false;
+    if (stock ? !confirm(`This puts Elecrow\u2019s firmware back on the board on ${board.port}. It erases the Agent Dial firmware and the Wi-Fi saved on the dial.`) : !board.dial && !confirm(`This replaces everything on the board on ${board.port}. Only continue if it\u2019s your CrowPanel 1.46" dial.`)) return;
+    go.disabled = back.disabled = true; wrote = '';
+    try { await call('flash', {serial: board.serial, stock}); wrote = stock ? 'Elecrow\u2019s firmware is back on the dial.' : 'The firmware is on the dial.'; draw(); } catch (e) { toast(e.message); draw(); }
+  };
+  const go = h('button', {className: 'btn main', type: 'button', onclick: () => start(false)}), back = h('button', {className: 'btn', type: 'button', onclick: () => start(true)}, 'Go back to stock');
+  const stock = h('div', {style: 'margin-top:18px'}, h('p', null, 'To get back the firmware the dial came with, Agent Dial downloads it from Elecrow (16 MB). You can switch again whenever you like.'), back);
+  let before = '', wrote = '', chose = false;
   function draw() {
     const {boards, fw, flash, dial} = state, busy = dial === 'flashing', board = boards.find(b => b.serial === pick.value), known = !!board?.dial;
     which.hidden = busy || boards.length < 2; bar.hidden = !busy; bar.value = flash.percent;
-    go.hidden = busy || !boards.length || !fw.new; go.disabled = !board || dial === 'waiting';
+    go.hidden = busy || !boards.length || !fw.new; go.disabled = back.disabled = !board || dial === 'waiting'; stock.hidden = !!pre || busy || !boards.length;
     go.textContent = !known ? 'Flash the dial' : fw.old ? 'Update to ' + fw.new : 'Flash again';
     about.textContent = busy ? 'Leave the dial plugged in and Agent Dial open.' : !fw.new ? 'This copy of Agent Dial came without the firmware.'
       : !boards.length ? 'Plug the dial into this PC to put firmware on it.'
       : known ? 'It takes about half a minute. The dial keeps its Wi-Fi.' : 'This puts the Agent Dial firmware on it and takes about half a minute. It replaces what\u2019s on the dial now, and you can go back later.';
     ok.className = 'said' + (busy ? '' : flash.error ? ' bad' : ' good');
-    ok.textContent = busy ? flash.percent ? flash.percent + '%' : 'Checking the dial...' : flash.error || (wrote ? 'The firmware is on the dial.' : '');
+    ok.textContent = busy ? flash.percent ? flash.percent + '%' : flash.now : flash.error || wrote;
     hand.hidden = busy || !(flash.error || !fw.new);
   }
   live(s => [s.boards, s.fw, s.flash, s.dial], ([boards]) => {
@@ -416,7 +418,7 @@ function flasher(pre) {
     }
     draw();
   });
-  return h('div', null, about, which, bar, h('div', {className: 'act'}, go, ok, hand));
+  return h('div', null, about, which, bar, h('div', {className: 'act'}, go, ok, hand), stock);
 }
 
 function dial() {

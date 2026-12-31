@@ -1,4 +1,5 @@
 """Writing the firmware, with a stand-in for esptool: python bridge/test_flash.py"""
+import hashlib
 import json
 import sys
 import tempfile
@@ -69,12 +70,20 @@ with tempfile.TemporaryDirectory() as folder:
     mode, seen = (folder / "mode").write_text, []
     mode("ok")
     flash.check("COM3")
-    flash.write("COM3", True, seen.append)
+    flash.write("COM3", bytes(image), True, seen.append)
     assert seen == sorted(seen) and seen[0] == 0 and seen[-1] == 100, seen
     call = json.loads((folder / "calls").read_text().splitlines()[-1])
     assert call[:4] == ["--chip", "esp32s3", "--port", "COM3"] and call[7::2] == ["0x0", "0xe000"], call
     mode("busy"), refused(lambda: flash.check("COM3"), "Another program")
     mode("other chip"), refused(lambda: flash.check("COM3"), "isn't the dial")
     mode("small"), refused(lambda: flash.check("COM3"), "isn't the dial")
-    mode("unplugged"), refused(lambda: flash.write("COM3", False, seen.append), "wasn't written completely")
+    mode("unplugged"), refused(lambda: flash.write("COM3", bytes(image), False, seen.append), "wasn't written completely")
+
+    # The maker's firmware is only used if it is exactly the file it should be
+    flash.STOCK = (folder / "image.bin").as_uri()
+    refused(flash.stock, "isn't the file")
+    flash.STOCK_SHA256 = hashlib.sha256(image).hexdigest()
+    assert flash.stock() == bytes(image)
+    flash.STOCK = (folder / "missing").as_uri()
+    refused(flash.stock, "couldn't be downloaded")
 print("ok")

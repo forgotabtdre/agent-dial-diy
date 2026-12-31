@@ -815,31 +815,31 @@ class Hooks:
     def open_guide(self):
         webbrowser.open(GUIDE)
 
-    def flash(self, serial):
-        """Put the app's own firmware on this board. Returns at once; the state then tells how it goes."""
+    def flash(self, serial, stock=False):
+        """Put the app's own firmware, or the maker's, on this board. Returns at once; the state then tells how it goes."""
         app = self.app
         port = dict(app.boards).get(serial)
         if not port:
             raise ValueError("That board isn't plugged in anymore.")
-        if not flash.version():
+        if not stock and not flash.version():
             raise ValueError("This copy of Agent Dial came without the firmware.")
         if app.recording:
             raise ValueError("The dial is recording. Let go of the knob first.")
         if not self.writing.acquire(blocking=False):
             raise ValueError("The firmware is already being written.")
-        keep = bool(app.link and app.answered and app.link.where == port)      # an update: the dial keeps its Wi-Fi
-        app.flash = {"percent": 0, "error": ""}
+        keep = bool(not stock and app.link and app.answered and app.link.where == port)      # an update: the dial keeps its Wi-Fi
+        app.flash = {"percent": 0, "error": "", "now": "Downloading it from Elecrow..." if stock else "Checking the dial..."}
         with app.usb:                    # from here on, the connector leaves the port alone
             app.flashing = True
-        threading.Thread(target=self._flash, args=(serial, keep), daemon=True).start()
+        threading.Thread(target=self._flash, args=(serial, keep, stock), daemon=True).start()
 
-    def _flash(self, serial, keep):
+    def _flash(self, serial, keep, stock):
         app = self.app
 
         def go():
             app.practice(False)
             app.drop()
-            if len(app.boards) > 1 or app.cfg["dial_serial"]:            # so the app stays with this one
+            if not stock and (len(app.boards) > 1 or app.cfg["dial_serial"]):            # so the app stays with this one
                 app.cfg["dial_serial"] = serial
                 save_config({"dial_serial": serial})
 
@@ -852,11 +852,13 @@ class Hooks:
             raise RuntimeError("The dial was unplugged. Plug it back in and try again.")
         error = ""
         try:
+            image = flash.stock() if stock else flash.IMAGE.read_bytes()      # before the dial is let go
+            app.flash.update(now="Checking the dial...")
             self.on_loop(go)
-            log.info("flashing firmware %s, %s", flash.version(), "keeping the dial's settings" if keep else "from scratch")
+            log.info("flashing firmware %s, %s", "from Elecrow" if stock else flash.version(), "keeping the dial's settings" if keep else "from scratch")
             flash.check(port())
             time.sleep(1.5)              # it has just restarted
-            flash.write(port(), keep, lambda n: app.flash.update(percent=n))
+            flash.write(port(), image, keep, lambda n: app.flash.update(percent=n))
             log.info("firmware written")
         except RuntimeError as e:
             error = str(e)
@@ -864,7 +866,7 @@ class Hooks:
             log.exception("flashing failed")
             error = f"The firmware couldn't be written ({type(e).__name__}). See the log."
         finally:
-            app.flash = {"percent": 0, "error": error}
+            app.flash = {"percent": 0, "error": error, "now": ""}
             app.flashing = False
             self.writing.release()
 
@@ -1061,7 +1063,7 @@ class App:
         self.linked_at, self.answered = 0, False       # a board with other firmware links but never answers
         self.fw = ""               # the dial's firmware version, once it has said so over USB
         self.boards, self.usb = [], threading.Lock()   # what is plugged in; held to open a port
-        self.flashing, self.flash = False, {"percent": 0, "error": ""}
+        self.flashing, self.flash = False, {"percent": 0, "error": "", "now": ""}
         self.sensor = False        # whether the dial has the presence sensor
         self.limits, self.limit_at, self.limits_read = [], 0, 0
         self.window = None         # serves the page the app's window shows
