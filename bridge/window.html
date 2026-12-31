@@ -246,8 +246,8 @@ const ABOUT = {
 const PLACE = {home_after_s: 'dial', mascot: 'dial', rotation: 'dial', lights_off: 'dial', sleep_after_absent_s: 'dial',
   confirm_before_send: 'voice', microphone: 'voice', whisper_model: 'voice', apps: 'none'};
 const short = t => t.replace(' degrees', '\u00b0');
-function control(s) {
-  const id = 's-' + s.key, set = text => act('change', {key: s.key, text}), {options: o} = s;
+function control(s, pre = '') {
+  const id = pre + 's-' + s.key, set = text => act('change', {key: s.key, text}), {options: o} = s;
   if (o.length === 2 && o[0] === 'On' && o[1] === 'Off')
     return h('input', {type: 'checkbox', className: 'switch', id, role: 'switch', checked: s.now === 'On', 'aria-label': s.label, onchange: e => set(e.target.checked ? 'On' : 'Off')});
   if (s.key !== 'microphone' && o.length <= 4 && o.map(short).join('').length < 40)
@@ -432,7 +432,12 @@ function setupDial() {
     steps(['Download ', code('agent-dial-firmware-\u2026.bin'), ' from the same page as this app.'], 'Quit Agent Dial from the ring icon by the clock, because only one program can use the dial at a time.',
       'Follow the steps in the guide to write the firmware.', 'Open Agent Dial again. Setup carries on by itself.'),
     h('div', {className: 'act', style: 'margin-top:14px'}, h('button', {className: 'btn', type: 'button', onclick: () => act('open_guide')}, 'Open the firmware guide')));
-  return ['Connect your dial', 'Plug the dial into this PC. You can switch it to Wi-Fi later.', h('div', {className: 'card'}, now, help)];
+  // Which way up, tried on the dial itself; its picture turns at once.
+  const way = h('div'), turned = h('div', null, h('h2', null, 'Which way up'), h('div', {className: 'card'},
+    row(null, 'Turn the picture', 'Put the dial in its stand and look at its screen. If the text isn\u2019t upright, try another one.', way)));
+  live(s => s.settings.find(x => x.key === 'rotation'), r => { if (r) way.replaceChildren(control(r, 'setup-')); }, true);
+  live(s => s.dial, d => turned.hidden = d !== 'ready');
+  return ['Connect your dial', 'Plug the dial into this PC. You can switch it to Wi-Fi later.', h('div', {className: 'card'}, now, help), turned];
 }
 
 function setupAgents() {
@@ -456,7 +461,7 @@ function setupAgents() {
 
 function setupVoice() {
   const mic = h('div'), ok = said(), heard = h('div', {className: 'heard', role: 'status', hidden: true}), model = h('small');
-  live(s => s.settings.find(x => x.key === 'microphone'), m => { const c = control(m); c.id = 'setup-mic'; mic.replaceChildren(c); }, true);
+  live(s => s.settings.find(x => x.key === 'microphone'), m => { mic.replaceChildren(control(m, 'setup-')); }, true);
   const go = h('button', {className: 'btn main', type: 'button', onclick: async () => {
     go.disabled = true; heard.hidden = true; ok.className = 'said'; ok.textContent = 'Listening. Say something...';
     const later = setTimeout(() => ok.textContent = 'Writing it down...', 4200);
@@ -518,7 +523,7 @@ function setupUse() {
   }}, 'Show me on the dial');
   live(s => s.dial, d => play.disabled = d !== 'ready');
   const ring = RING.map(([status, color, name, text]) => lamps[status] = h('div', {className: 'row low'}, h('i', {className: 'lamp', style: 'background:' + color}), h('div', {className: 'what'}, h('b', null, name), h('small', null, text))));
-  live(s => s.settings.find(x => x.key === 'start_with_windows'), w => { const c = control(w); c.id = 'setup-start'; start.replaceChildren(c); }, true);
+  live(s => s.settings.find(x => x.key === 'start_with_windows'), w => { start.replaceChildren(control(w, 'setup-')); }, true);
   card.prepend(top);
   return ['Try the dial', 'Do each of these on the dial to get a feel for it.', card,
     h('h2', null, 'What the light ring means'), h('div', {className: 'card'}, ring), h('div', {className: 'act', style: 'margin-top:12px'}, play, shown),

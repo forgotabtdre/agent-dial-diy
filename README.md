@@ -49,7 +49,7 @@ warn you about an unknown publisher.
 
 The first time it opens, a setup guide takes you through five steps:
 
-1. **Dial:** checks that it's connected and has the right firmware.
+1. **Dial:** checks that it's connected and has the right firmware, and turns the picture the right way up.
 2. **Agents:** finds Claude Code, Codex, T3 Code and Herdr on your PC, and tells you what each one needs.
 3. **Voice:** lets you pick a microphone and test it. The speech model (about 500 MB) downloads in the background.
 4. **Extras:** Home Assistant, Wi-Fi and other machines. These are optional.
