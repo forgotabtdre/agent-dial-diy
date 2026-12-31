@@ -34,7 +34,7 @@ warn you about an unknown publisher.
 
 The first time it opens, a setup guide takes you through five steps:
 
-1. **Dial:** puts the firmware on the dial when you press **Flash the dial**, and turns the picture the right way up.
+1. **Dial:** puts the firmware on the dial when you press **Flash firmware**, and turns the picture the right way up.
 2. **Agents:** finds Claude Code, Codex, T3 Code and Herdr on your PC, and tells you what each one needs.
 3. **Voice:** lets you pick a microphone and test it. The speech model (about 500 MB) downloads in the background.
 4. **Extras:** Home Assistant, Wi-Fi and other machines. These are optional.
@@ -266,7 +266,7 @@ pairing key.
 
 ## Report a problem
 
-On the General page, press **Make report**. It shows a report you can copy into a
+On the General page, press **Create report**. It shows a report you can copy into a
 [new issue](https://github.com/forgotabtdre/agent-dial-diy/issues/new), and saves it as `agent-dial-report.txt` in the
 settings folder. It has your app, firmware and Windows versions, what's connected, and recent errors. It leaves out names,
 addresses, prompts, replies and commands, but look it over before you post it, because issues are public.
@@ -293,7 +293,7 @@ Set-ExecutionPolicy -Scope Process Bypass   # lets this terminal run the scripts
 .\setup.ps1                      # once: build tools, about 8 GB on disk
 .\build.ps1 -Flash               # builds the firmware and writes it to the dial
 .\start.ps1                      # runs the app from source
-.\package.ps1 -Version 0.3.2     # builds the installer into dist
+.\package.ps1 -Version 0.3.3     # builds the installer into dist
 ```
 
 - Quit Agent Dial from the menu by the clock before you flash the dial or run `start.ps1`.
@@ -314,12 +314,12 @@ If the app can't write the firmware, you can do it yourself. This erases everyth
 4. Run this from the folder with the download, using your port and the file's version:
 
    ```powershell
-   py -m esptool --port COM3 --baud 921600 write-flash 0 agent-dial-firmware-0.3.2.bin
+   py -m esptool --port COM3 --baud 921600 write-flash 0 agent-dial-firmware-0.3.3.bin
    ```
 
 ## Go back to Elecrow's firmware
 
-On the app's Dial page, press **Go back to stock**. The app downloads the factory firmware from Elecrow, checks it and writes
+On the app's Dial page, press **Restore stock firmware**. The app downloads the factory firmware from Elecrow, checks it and writes
 it to the dial. This also erases the dial's Wi-Fi. If you're done with Agent Dial, quit or uninstall it afterwards.
 
 To do it by hand instead: Elecrow publishes the factory firmware, schematics and 3D files in its

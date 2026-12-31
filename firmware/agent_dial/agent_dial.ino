@@ -11,7 +11,7 @@
 #include "secure_link.h"
 #include "usb_port.h"
 
-#define FW_VERSION "agent-dial 5.12"
+#define FW_VERSION "agent-dial 5.13"
 
 // Pins from Elecrow's RotaryScreen_1_46 factory source.
 static constexpr int PIN_LCD_PWR_A = 1, PIN_LCD_PWR_B = 2, PIN_LED_PWR = 17;
@@ -593,7 +593,7 @@ static void drawSettings() {
   hud::panel(CX, y, 268, 54, 20, hud::ICE, open ? 1 : 0.14f, 1.5f);
   bool wide = hud::width(setting.value, hud::M) > 236;
   hud::write(hud::fit(setting.value, 236, wide ? hud::S : hud::M), CX, y, wide ? hud::S : hud::M, open ? 0x000000 : hud::ICE);
-  if (open) hud::write(setting.open == 2 ? "Current choice" : "Not saved yet", CX, 204, hud::S, hud::DIM);
+  if (open) hud::write(setting.open == 2 ? "Current choice" : "Not saved", CX, 204, hud::S, hud::DIM);
   caps(String(setting.index) + " of " + String(setting.count), 238, hud::DIM);
   controls(open ? "Option" : "Browse", !open ? "Change" : setting.open == 2 ? "Close" : "Save", 272);
   if (open) {
@@ -620,7 +620,7 @@ static void drawPage() {
     caps("Brightness", 206, hud::ICE);
     hud::write(overWifi ? "Wi-Fi " + wifi.ip() : String("USB"), CX, 240, hud::S, hud::DIM);
     if (radar.fitted())  // an optional part
-      hud::write(radar.present ? "Present, " + String(radar.cm) + " cm" : String("Nobody here"), CX, 264, hud::S, hud::DIM);
+      hud::write(radar.present ? "Present, " + String(radar.cm) + " cm" : String("No one detected"), CX, 264, hud::S, hud::DIM);
     controls("Level", "", 284, reminding());
   }
   hud::write(big, CX, 148, hud::L, page == P_LIGHTS && !light.ok ? off : hud::WHITE);
@@ -679,7 +679,7 @@ void draw() {
     }
     wrapped(text, 178, 270, 6, hud::M, 27, true);
     controls("", "Send", 264);
-    controls("Twice: cancel", "", 286);
+    controls("Twice to cancel", "", 286);
   } else if (voice == "reply" && !optionCount) {
     if (agentCount) hud::write(hud::fit(agents[selected].name, 190, hud::S), CX, 58, hud::S, hud::ICE);
     wrapped(text, 170, 268, 6, hud::M, 29, true);

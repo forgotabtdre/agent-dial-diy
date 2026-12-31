@@ -86,17 +86,17 @@ class Client:
                 "response_type": "code", "client_id": client, "redirect_uri": back, "state": state, "scope": SCOPES,
                 "code_challenge": challenge, "code_challenge_method": "S256", "resource": base + "/mcp"}))
             if not done.wait(wait):
-                raise RuntimeError("Nothing was approved in the browser. Try again.")
+                raise RuntimeError("The request wasn't approved in the browser. Try again.")
             if "code" not in got:
-                raise RuntimeError("T3 Code said no: " + got.get("error_description", got.get("error", "declined"))[:150])
+                raise RuntimeError("T3 Code rejected the request: " + got.get("error_description", got.get("error", "declined"))[:150])
             form = urllib.parse.urlencode({
                 "grant_type": "authorization_code", "code": got["code"], "redirect_uri": back, "client_id": client,
                 "code_verifier": proof, "resource": base + "/mcp"}).encode()
             token = json.load(http(base + "/oauth/mcp/token", form, {"Content-Type": "application/x-www-form-urlencoded"}))
         except urllib.error.HTTPError as e:
-            raise RuntimeError(f"T3 Code refused the sign-in ({e.code}).") from None
+            raise RuntimeError(f"T3 Code rejected the sign-in ({e.code}).") from None
         except (OSError, KeyError, ValueError) as e:
-            raise RuntimeError(f"T3 Code could not be reached. Is it open? ({type(e).__name__})") from None
+            raise RuntimeError(f"Can't reach T3 Code. Check that it's running. ({type(e).__name__})") from None
         finally:
             server.shutdown()
             server.server_close()
@@ -139,7 +139,7 @@ class Client:
                 if "error" in reply:
                     raise RuntimeError(str(reply["error"].get("message"))[:200])
                 return reply["result"]
-        raise RuntimeError("T3 Code sent no answer")
+        raise RuntimeError("T3 Code didn't respond")
 
     def call(self, tool, **args):
         with self.lock:

@@ -50,9 +50,9 @@ def stock():
             image = r.read(1 << 25)
     except (OSError, http.client.HTTPException) as e:
         log.error("stock firmware: %s", e)
-        raise RuntimeError("Elecrow's firmware couldn't be downloaded, so the dial wasn't changed. Check your internet connection.") from None
+        raise RuntimeError("Stock firmware download failed. The dial wasn't changed. Check your internet connection and try again.") from None
     if hashlib.sha256(image).hexdigest() != STOCK_SHA256:
-        raise RuntimeError("The download from Elecrow isn't the file it should be, so the dial wasn't changed.")
+        raise RuntimeError("Stock firmware verification failed. The dial wasn't changed. Try again later.")
     return image
 
 
@@ -64,7 +64,7 @@ def older(has, new):
 def parts(image, keep):
     """[(address, bytes)] to write. With keep, what the dial has saved is left as it is."""
     if image[:1] != b"\xe9" or image[0x8000:0x8002] != b"\xaa\x50":
-        raise RuntimeError("The firmware file is damaged. Install Agent Dial again.")
+        raise RuntimeError("The firmware file is damaged. Reinstall Agent Dial.")
     end = -(-len(image.rstrip(b"\xff")) // SECTOR) * SECTOR          # the rest is empty
     spans = [(0, SAVED[0]), (SAVED[1], end)] if keep else [(0, end)]
     return [(a, image[a:b]) for a, b in spans]
@@ -72,10 +72,10 @@ def parts(image, keep):
 
 def explain(said):
     if "ould not open" in said:
-        return "Another program is using the dial, or it was unplugged. Close that program and try again."
+        return "Can't open the USB port. Close other programs that use the dial, check the cable and try again."
     if "This chip is" in said:
-        return "That board isn't the dial, so nothing was written to it."
-    return "The firmware wasn't written completely. Unplug the dial, plug it back in and try again."
+        return "Flashing canceled. The selected board isn't a CrowPanel 1.46\" dial."
+    return "Flashing failed. Unplug the dial, plug it back in and try again."
 
 
 def esptool(port, *args, heard=lambda line: None):
@@ -105,7 +105,7 @@ def check(port):
     said = esptool(port, "flash-id")
     if "PSRAM 8MB" not in said or not re.search(r"flash size: 16MB", said):
         log.error("not the dial:\n%s", fine(said))
-        raise RuntimeError("That board isn't the dial, so nothing was written to it.")
+        raise RuntimeError("Flashing canceled. The selected board isn't a CrowPanel 1.46\" dial.")
 
 
 def write(port, image, keep, percent):

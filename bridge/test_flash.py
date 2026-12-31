@@ -76,16 +76,16 @@ with tempfile.TemporaryDirectory() as folder:
     assert seen == sorted(seen) and seen[0] == 0 and seen[-1] == 100, seen
     call = json.loads((folder / "calls").read_text().splitlines()[-1])
     assert call[:4] == ["--chip", "esp32s3", "--port", "COM3"] and call[7::2] == ["0x0", "0xe000"], call
-    mode("busy"), refused(lambda: flash.check("COM3"), "Another program")
-    mode("other chip"), refused(lambda: flash.check("COM3"), "isn't the dial")
-    mode("small"), refused(lambda: flash.check("COM3"), "isn't the dial")
-    mode("unplugged"), refused(lambda: flash.write("COM3", bytes(image), False, seen.append), "wasn't written completely")
+    mode("busy"), refused(lambda: flash.check("COM3"), "USB port")
+    mode("other chip"), refused(lambda: flash.check("COM3"), "isn't a CrowPanel")
+    mode("small"), refused(lambda: flash.check("COM3"), "isn't a CrowPanel")
+    mode("unplugged"), refused(lambda: flash.write("COM3", bytes(image), False, seen.append), "Flashing failed")
 
     # The maker's firmware is only used if it is exactly the file it should be
     flash.STOCK = (folder / "image.bin").as_uri()
-    refused(flash.stock, "isn't the file")
+    refused(flash.stock, "verification failed")
     flash.STOCK_SHA256 = hashlib.sha256(image).hexdigest()
     assert flash.stock() == bytes(image)
     flash.STOCK = (folder / "missing").as_uri()
-    refused(flash.stock, "couldn't be downloaded")
+    refused(flash.stock, "download failed")
 print("ok")

@@ -38,14 +38,14 @@ def make(thread, status="d"):
 source = make(lambda pane: (None, pane))
 assert press(source, source.agents[0]).said[-1] == ("sent", "Settled") and asked == [(None, "p")]
 source = make(lambda pane: ("stuck", pane))
-assert press(source, source.agents[0]).said[-1] == ("failed", "T3 Code kept it open")
+assert press(source, source.agents[0]).said[-1] == ("failed", "T3 Code didn't settle it")
 source = make(lambda pane: (None, pane))
 source.online = False                       # an empty list then proves nothing
-assert press(source, source.agents[0]).said[-1] == ("failed", "T3 Code kept it open")
+assert press(source, source.agents[0]).said[-1] == ("failed", "T3 Code didn't settle it")
 T3.fails = t3link.SignInNeeded()
-assert "connect T3 Code" in press(source, source.agents[0]).said[-1][1]
+assert "Connect T3 Code" in press(source, source.agents[0]).said[-1][1]
 T3.fails = RuntimeError("no")
-assert press(source, source.agents[0]).said[-1] == ("failed", "T3 Code refused it")
+assert press(source, source.agents[0]).said[-1] == ("failed", "T3 Code rejected the request")
 
 source = make(None)
 app = press(source, source.agents[0])

@@ -9,9 +9,9 @@ HOLD_S = 0.5
 AGENTS, VOLUME, USAGE = 0, 1, 7         # page ids shared with the firmware
 STEPS = (("turn", "Turn the knob to choose an agent.", 3.5),        # name, instruction, how long its example stays
          ("press", "Press the knob to read an agent's last reply.", 6),
-         ("hold", "Hold the knob and talk. Let go to finish.", 9),
+         ("hold", "Hold the knob and talk. Release to finish.", 9),
          ("swipe", "Swipe across the screen to change page.", 4))
-DONE = "That's it! Now look at the app to see what the lights mean."
+DONE = "Practice complete. Continue in the app."
 FAKE = (("Fix the login page", "Claude Code", "b"), ("Write tests", "Codex", "w"), ("Update the docs", "T3 Code", "d"))
 REPLY = "This is an example reply. The work is finished, and all the tests pass."
 PROMPT = "This is an example. You'll see your own words here."
@@ -79,7 +79,7 @@ class Practice:
         if step == "press":
             return agents | {"v": "reply", "txt": REPLY, "rp": "Example"}
         if step == "hold":
-            return agents | ({"v": "sent", "txt": "Only an example. Nothing was sent."} if self.sent else {"v": "confirm", "txt": PROMPT})
+            return agents | ({"v": "sent", "txt": "Example only. Nothing was sent."} if self.sent else {"v": "confirm", "txt": PROMPT})
         if step == "swipe":
             return agents | {"pg": PAGES[self.page], "di": self.page, "vol": 40, "vm": False,
                              "us": ["5-hour limit", 35, "Resets in 2 h 10 min", "Weekly 20%", "Example"]}

@@ -695,7 +695,7 @@ class Hooks:
 
     def _restart(self, **changes):
         if self.app.flashing:
-            raise ValueError("Wait until the firmware is on the dial.")
+            raise ValueError("Firmware is being flashed. Try again when it's done.")
 
         def go():
             if changes:
@@ -758,12 +758,12 @@ class Hooks:
         elif not shown:
             state, text = "", "Hidden from the dial"
         elif kind == "Codex" and not direct.codex_connected():
-            state, text = "", "Not connected yet"
+            state, text = "", "Not connected"
         elif not source.online:
-            state, text = "off", "Not answering"
+            state, text = "off", "Not responding"
         else:
             n = len(source.agents)
-            state, text = "on", f"{n} session{'' if n == 1 else 's'} in its own app or a terminal" if n else "No sessions open right now"
+            state, text = "on", f"{n} session{'' if n == 1 else 's'} in its own app or a terminal" if n else "No open sessions"
         return {"shown": shown, "there": source is not None, "state": state, "text": text}
 
     def machine(self, host):
@@ -773,7 +773,7 @@ class Hooks:
             return {"host": host, "state": "on", "text": " and ".join(up)}
         if not any(s.enabled() for s in mine):
             return {"host": host, "state": "", "text": "Hidden from the dial"}
-        return {"host": host, "state": "off", "text": "Not reachable, or no Herdr or T3 Code running"}
+        return {"host": host, "state": "off", "text": "Not reachable, or Herdr and T3 Code aren't running"}
 
     def t3_links(self):
         if not self.app.t3.signed_in:
@@ -830,15 +830,15 @@ class Hooks:
         app = self.app
         port = dict(app.boards).get(serial)
         if not port:
-            raise ValueError("That board isn't plugged in anymore.")
+            raise ValueError("Board disconnected. Plug it back in and try again.")
         if not stock and not flash.version():
-            raise ValueError("This copy of Agent Dial came without the firmware.")
+            raise ValueError("No firmware is included in this copy of Agent Dial.")
         if app.recording:
-            raise ValueError("The dial is recording. Let go of the knob first.")
+            raise ValueError("The dial is recording. Release the knob and try again.")
         if not self.writing.acquire(blocking=False):
-            raise ValueError("The firmware is already being written.")
+            raise ValueError("Firmware is already being flashed.")
         keep = bool(not stock and app.link and app.answered and app.link.where == port)      # an update: the dial keeps its Wi-Fi
-        app.flash = {"percent": 0, "error": "", "now": "Downloading it from Elecrow..." if stock else "Checking the dial..."}
+        app.flash = {"percent": 0, "error": "", "now": "Downloading stock firmware..." if stock else "Checking the board..."}
         with app.usb:                    # from here on, the connector leaves the port alone
             app.flashing = True
         threading.Thread(target=self._flash, args=(serial, keep, stock), daemon=True).start()
@@ -859,11 +859,11 @@ class Hooks:
                 if found := find_port(serial):       # by serial number each time: a port can change
                     return found
                 time.sleep(0.3)
-            raise RuntimeError("The dial was unplugged. Plug it back in and try again.")
+            raise RuntimeError("Dial disconnected. Plug it back in and try again.")
         error = ""
         try:
             image = flash.stock() if stock else flash.IMAGE.read_bytes()      # before the dial is let go
-            app.flash.update(now="Checking the dial...")
+            app.flash.update(now="Checking the board...")
             self.on_loop(go)
             log.info("flashing firmware %s, %s", "from Elecrow" if stock else flash.version(), "keeping the dial's settings" if keep else "from scratch")
             flash.check(port())
@@ -874,7 +874,7 @@ class Hooks:
             error = str(e)
         except Exception as e:
             log.exception("flashing failed")
-            error = f"The firmware couldn't be written ({type(e).__name__}). See the log."
+            error = f"Flashing failed ({type(e).__name__}). See the log on the General page."
         finally:
             app.flash = {"percent": 0, "error": error, "now": ""}
             app.silent, app.flashing = "", False         # wait for its answer afresh
@@ -887,11 +887,11 @@ class Hooks:
     def try_voice(self):
         """Record a few seconds and return what was heard. Nothing is kept or sent anywhere."""
         if self.app.voice.model is None:
-            raise ValueError("The speech model isn't ready yet.")
+            raise ValueError("The speech model is still loading. Try again shortly.")
         if self.app.recording:
-            raise ValueError("The dial is recording. Let go of the knob first.")
+            raise ValueError("The dial is recording. Release the knob and try again.")
         if not self.testing.acquire(blocking=False):
-            raise ValueError("A test is already running.")
+            raise ValueError("A microphone test is already running.")
         self.said.clear()
         try:
             ear, audio_control = Voice(self.app.cfg), self.app.audio
@@ -907,20 +907,20 @@ class Hooks:
                 self.said.wait(TRY_S)
             except Exception as e:
                 log.error("microphone test failed: %s", e)
-                raise RuntimeError("The microphone didn't open. Choose another one.") from None
+                raise RuntimeError("Can't open the microphone. Select another one.") from None
             finally:
                 silent, audio = ear.silent(), ear.stop()
                 still_muted = audio_control.mic_muted
                 audio_control.talk(False)
             if still_muted:
-                raise RuntimeError("Your microphone is muted and couldn't be unmuted. Check Windows' sound settings.")
+                raise RuntimeError("Can't unmute the microphone. Check Windows sound settings.")
             if silent:
-                raise RuntimeError("No sound came in. Check that it's the right microphone.")
+                raise RuntimeError("No sound detected. Check that the right microphone is selected.")
             heard = self.app.voice.transcribe(audio)
         finally:
             self.testing.release()
         if not heard:
-            raise RuntimeError("No words were heard. Try again, a little closer.")
+            raise RuntimeError("No speech detected. Move closer to the microphone and try again.")
         return heard
 
     def stop_voice(self):
@@ -932,20 +932,20 @@ class Hooks:
                            capture_output=True, timeout=30, creationflags=NO_WINDOW)
         said = r.stderr.decode("utf-8", "replace")
         if r.returncode:
-            raise ValueError(f"{host} " + ("needs one connection in a terminal first, to accept its fingerprint." if "Host key" in said else
-                                           "did not accept your SSH key." if "Permission denied" in said else "could not be reached."))
+            raise ValueError(f"{host} " + ("isn't a known host. Connect to it once in a terminal and accept its fingerprint." if "Host key" in said else
+                                           "rejected your SSH key." if "Permission denied" in said else "could not be reached."))
         has = set(r.stdout.decode().split())
         if "t3" in has and "python3" not in has and "herdr" not in has:
-            raise ValueError(f"{host} has T3 Code, but reading it needs python3 there too.")
+            raise ValueError(f"{host} has T3 Code but not python3, which is required.")
         if not has & {"herdr", "t3"}:
-            raise ValueError(f"{host} answers, but has neither Herdr nor T3 Code.")
+            raise ValueError(f"{host} is reachable, but Herdr and T3 Code weren't found on it.")
 
     def add_machine(self, host):
         hosts, _ = connections.check(host, {"url": ""})
         if len(hosts) != 1:
-            raise ValueError("Enter one machine, like name@machine.")
+            raise ValueError("Enter one machine in the form name@machine.")
         if hosts[0] in self.app.cfg["remotes"]:
-            raise ValueError("That machine is already here.")
+            raise ValueError("That machine is already added.")
         self.check_host(hosts[0])
         return self._restart(remotes=self.app.cfg["remotes"] + hosts)
 
@@ -968,11 +968,11 @@ class Hooks:
         if not re.fullmatch(r"https?://[^\s]+", url) or not re.fullmatch(r"\S+", code):
             raise ValueError("Enter the address (http://... or https://...) and the code.")
         if access not in ("read-only", "approval-required", "auto-accept-edits", "auto", "full-access"):
-            raise ValueError("Choose what agents may do there.")
+            raise ValueError("Select what agents may do.")
         r = t3code.command(["environment", "link", "--access", access, "--from", "-"], f"{url} {code}\n", 60, NO_WINDOW)
         if r.returncode:
             said = " ".join((r.stderr or r.stdout).decode("utf-8", "replace").replace(code, "...").split())
-            raise RuntimeError("T3 Code did not link it: " + said[:200])
+            raise RuntimeError("T3 Code couldn't link the machine: " + said[:200])
         self.app.t3_links.linked_at = 0
         log.info("T3 Code: linked another machine")
         return "Linked." if self.app.t3.signed_in else "Linked. Now press Connect to show it on the dial."
@@ -1003,7 +1003,7 @@ class Hooks:
         if "token_item" not in ha and not token and not self.app.vault.load("home_assistant"):
             raise ValueError("Enter a token first.")
         if not token.isprintable() or " " in token:
-            raise ValueError("The token should be one long word.")
+            raise ValueError("The token can't contain spaces.")
         if token:
             self.app.vault.save("home_assistant", token)
         return self._restart(home_assistant=ha)
@@ -1015,9 +1015,9 @@ class Hooks:
     # -- the dial and this program
     def wifi(self, name, password):
         if not (self.app.link and self.app.link.kind == "USB"):
-            raise ValueError("Plug the dial in by USB first.")
+            raise ValueError("Connect the dial by USB first.")
         self.app.q.put(("wifi", {"ssid": name.strip(), "pass": password, "key": self.app.saved["key"]}))
-        return "Sent to the dial." if name.strip() else "The dial forgot its Wi-Fi."
+        return "Wi-Fi settings sent to the dial." if name.strip() else "Wi-Fi settings removed from the dial."
 
     def reset_dial(self):
         self.on_loop(self.app.reset_dial)
@@ -1416,7 +1416,7 @@ class App:
                     log.info("auto-approved for %s: %s", agent["name"], asked.full[:160])
                     time.sleep(2.5)            # until the new status arrives
                 else:
-                    why = f"{source.app} refused it"
+                    why = f"{source.app} rejected the request"
         except Exception as e:
             log.error("auto-approve failed: %s", type(e).__name__)
         self.q.put(("auto", (key, why)))
@@ -1473,7 +1473,7 @@ class App:
         def change(slug, level, said):
             def go():
                 if not source.configure(agent["pane"], now, slug, level):
-                    return "failed", f"{source.app} refused it"
+                    return "failed", f"{source.app} rejected the request"
                 log.info("%s now uses %s", agent["name"], said)
                 return "sent", said
             return lambda: (self.set("think", "Changing"), self.background(go))
@@ -1506,17 +1506,17 @@ class App:
             try:
                 self.t3.settle(*source.thread(agent["pane"]))
             except t3link.SignInNeeded:
-                return "failed", "First connect T3 Code in the Agent Dial app, under Apps"
+                return "failed", "Connect T3 Code in the Agent Dial app first"
             except (RuntimeError, OSError) as e:
                 log.warning("not settled: %s", str(e)[:150] or type(e).__name__)
-                return "failed", "T3 Code refused it"
+                return "failed", "T3 Code rejected the request"
             until = time.time() + SETTLE_S
             while time.time() < until:           # it can stay open, such as after a failed turn
                 if source.online and agent["pane"] not in source.states:
                     log.info("settled")
                     return "sent", "Settled"
                 time.sleep(0.2)
-            return "failed", "T3 Code kept it open"
+            return "failed", "T3 Code didn't settle it"
         self.set("think", "Settling")
         self.background(go)
 
@@ -1528,9 +1528,9 @@ class App:
 
             def go():
                 if source.states.get(agent["pane"]) != "w":
-                    return "failed", "It isn't working anymore"
+                    return "failed", "Agent is no longer working"
                 if not source.stop(agent["pane"]):
-                    return "failed", f"{source.app} refused it"
+                    return "failed", f"{source.app} rejected the request"
                 log.info("stop pressed for %s", agent["name"])
                 return "sent", "Stop pressed"
             self.background(go)
@@ -1710,7 +1710,7 @@ class App:
             if source.question(agent["pane"]) != asked:
                 return "failed", "The question changed"
             ok = source.answer(agent["pane"], option)
-            return ("sent", option[1]) if ok else ("failed", f"{source.app} refused it")
+            return ("sent", option[1]) if ok else ("failed", f"{source.app} rejected the request")
         self.background(go)
 
     def where(self):
@@ -1745,27 +1745,27 @@ class App:
                 return "sent", "Typed, not submitted" if source.types else agent["name"]
             blob = (r.stdout + r.stderr).decode("utf-8", "replace")
             log.warning("prompt to %s failed: %s", source.host, blob.strip()[:300])
-            return "failed", "Its window didn't come up" if source.types else "Agent is waiting on a question" if "blocked" in blob else f"{source.app} refused it"
+            return "failed", "Couldn't open the agent's window" if source.types else "Agent is waiting on a question" if "blocked" in blob else f"{source.app} rejected the request"
         self.background(go)
 
     def finish(self, job, kind, value):
         if kind == "focused":
             if value:
-                self.set("error", value if isinstance(value, str) else "Could not focus agent", 4)
+                self.set("error", value if isinstance(value, str) else "Couldn't open the agent", 4)
             return
         if job != self.job:
             return
         if kind == "heard":
             log.info("heard %d words", len(value.split()))
             if not value:
-                self.set("error", "Heard nothing", 2.5)
+                self.set("error", "No speech detected", 2.5)
                 return
             self.set("confirm", value, CONFIRM_S)
             if not self.cfg["confirm_before_send"]:
                 self.send()
         elif kind == "question":
             if value is None:
-                self.set("error", "Can't read this one. Answer it on screen", 4)
+                self.set("error", "Can't read the question. Answer it on the PC", 4)
                 return
             # Start on Cancel, so a stray second press approves nothing.
             self.question, self.choice = value, len(value.options)
@@ -1971,7 +1971,7 @@ def pair_wifi():
     """Ask for the network here, hand it to the running bridge, store it only on the dial."""
     saved = json.loads(STATE_FILE.read_text("utf-8")) if STATE_FILE.exists() else {}
     if not saved.get("key"):
-        sys.exit("Start the bridge first (start.ps1), with the dial plugged in by USB.")
+        sys.exit("Start Agent Dial first (start.ps1), with the dial connected by USB.")
     print("The dial supports 2.4 GHz networks only. Leave the name empty to forget Wi-Fi.")
     ssid = input("Wi-Fi name: ").strip()
     password = getpass.getpass("Wi-Fi password (not shown): ") if ssid else ""
@@ -1980,9 +1980,9 @@ def pair_wifi():
             c.send_bytes(json.dumps({"ssid": ssid, "pass": password, "key": saved["key"]}).encode())
             reply = c.recv_bytes(100)
     except OSError:
-        sys.exit("The bridge isn't running. Start it with start.ps1, then try again.")
+        sys.exit("Agent Dial isn't running. Start it with start.ps1, then try again.")
     if reply != b"ok":
-        sys.exit("Plug the dial in by USB to change its Wi-Fi.")
+        sys.exit("Connect the dial by USB to change its Wi-Fi settings.")
     print("Sent. Unplug USB to check: the Agent Dial window should say Connected over Wi-Fi."
           if ssid else "Wi-Fi forgotten.")
 
