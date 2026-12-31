@@ -1951,6 +1951,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", handlers=handlers)
     logging.getLogger("faster_whisper").setLevel(logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpx2").setLevel(logging.WARNING)      # what the Hugging Face library calls it now
     first = not CONFIG_FILE.exists()
     try:
         app = App(load_config())
