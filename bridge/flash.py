@@ -3,6 +3,7 @@
 The writing is done by Espressif's esptool, run as a program of its own.
 """
 import hashlib
+import http.client
 import logging
 import re
 import subprocess
@@ -45,7 +46,7 @@ def stock():
     try:
         with urllib.request.urlopen(STOCK, timeout=20) as r:
             image = r.read(1 << 25)
-    except OSError as e:
+    except (OSError, http.client.HTTPException) as e:
         log.error("stock firmware: %s", e)
         raise RuntimeError("Elecrow's firmware couldn't be downloaded, so the dial wasn't changed. Check your internet connection.") from None
     if hashlib.sha256(image).hexdigest() != STOCK_SHA256:
