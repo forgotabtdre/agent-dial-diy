@@ -19,7 +19,7 @@ OP = ("token_host", "token_vault", "token_item")
 PAGE = Path(__file__).with_name("window.html")
 TITLE = "Agent Dial"
 ACTIONS = {"state", "change", "show", "brightness", "prompts", "add_machine", "remove_machine", "t3_connect", "t3_disconnect", "codex_connect", "codex_disconnect",
-           "t3_add", "test_home", "save_home", "remove_home", "wifi", "setup", "lesson", "lights", "open_guide", "flash", "load_voice", "try_voice", "reset_dial", "restart", "open_log", "open_folder"}
+           "t3_add", "test_home", "save_home", "remove_home", "wifi", "setup", "lesson", "lights", "open_guide", "flash", "load_voice", "try_voice", "stop_voice", "reset_dial", "restart", "report", "open_report", "new_issue", "open_log", "open_folder"}
 
 
 def lines(text):

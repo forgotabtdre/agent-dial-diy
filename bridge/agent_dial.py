@@ -8,6 +8,7 @@ import ctypes
 import json
 import logging
 import os
+import platform
 import queue
 import getpass
 import re
@@ -32,6 +33,7 @@ import direct
 import flash
 import question
 import reply
+import report
 import settings
 import t3code
 import t3link
@@ -57,16 +59,22 @@ PAGE_NAMES = ("Agents", "Volume", "Microphone", "Brightness", "Lights", "Print",
 FROZEN = getattr(sys, "frozen", False)       # the installed app
 DATA = Path(os.environ.get("AGENT_DIAL_DATA") or Path(os.environ["LOCALAPPDATA"]) / "Agent Dial")
 LOG_FILE = DATA / "agent-dial.log"
+REPORT_LOG, REPORT_FILE = DATA / "report.log", DATA / "agent-dial-report.txt"
+ISSUES = "https://github.com/forgotabtdre/agent-dial-diy/issues/new"
 CONFIG_FILE = DATA / "config.json"
 STATE_FILE = DATA / "state.json"      # pairing key and brightness; never committed
 PIPE = r"\\.\pipe\agent-dial"
 CONTEXT_FULL = 70      # percent from which an agent's context use is shown on its page
 LESSON_S = 90          # practice ends this long after the guide last asked for it; a hidden window asks once a minute
 DEMO_S = 3             # how long each color shows
-TRY_S = 4              # how long the setup guide's microphone test records
+TRY_S = 10             # how long the setup guide's microphone test records, unless Done is pressed
 ANSWER_DIAL_S = 15     # a dial is asked every 10 s, so one that is silent for longer has other firmware
 GUIDE = "https://github.com/forgotabtdre/agent-dial-diy#flash-the-firmware-by-hand"
 MAX_AGENTS = 15        # the dial shows 16 entries; one is this PC's window
+try:
+    VERSION = (Path(sys._MEIPASS) / "version.txt").read_text("ascii").strip()       # put there by package.ps1
+except (AttributeError, OSError):
+    VERSION = "from source"
 STATUS = {"working": "w", "blocked": "b", "done": "d", "idle": "i"}
 REMOTE_PATH = 'PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; export PATH; '
 SSH = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
@@ -668,6 +676,7 @@ class Hooks:
 
     def __init__(self, app):
         self.app, self.run, self.testing, self.writing = app, time.time(), threading.Lock(), threading.Lock()
+        self.said = threading.Event()        # Done was pressed in the microphone test
 
     def on_loop(self, fn):
         """Run fn on the app's own loop and wait for it, so the state sent back already shows it."""
@@ -701,6 +710,7 @@ class Hooks:
         shown = [a["status"] for _, a in app.entries()[:-1]]
         return {
             "run": self.run,           # changes with a restart
+            "version": VERSION,
             "setup": bool(app.saved.get("setup")),       # the guide has not been finished yet
             "link": link.kind if link else "",
             "dial": app.dial_state(),
@@ -882,6 +892,7 @@ class Hooks:
             raise ValueError("The dial is recording. Let go of the knob first.")
         if not self.testing.acquire(blocking=False):
             raise ValueError("A test is already running.")
+        self.said.clear()
         try:
             ear, audio_control = Voice(self.app.cfg), self.app.audio
             try:
@@ -893,7 +904,7 @@ class Hooks:
                 time.sleep(0.5)
                 if ear.silent():
                     audio_control.talk(True, True)
-                time.sleep(TRY_S)
+                self.said.wait(TRY_S)
             except Exception as e:
                 log.error("microphone test failed: %s", e)
                 raise RuntimeError("The microphone didn't open. Choose another one.") from None
@@ -911,6 +922,9 @@ class Hooks:
         if not heard:
             raise RuntimeError("No words were heard. Try again, a little closer.")
         return heard
+
+    def stop_voice(self):
+        self.said.set()
 
     # -- machines
     def check_host(self, host):
@@ -1007,6 +1021,35 @@ class Hooks:
 
     def reset_dial(self):
         self.on_loop(self.app.reset_dial)
+
+    def report(self):
+        """Save a report for a GitHub issue and return it. See report.py for what it leaves out."""
+        app, cfg = self.app, self.app.cfg
+        home = app.home
+        text = report.write([
+            ("Agent Dial", VERSION),
+            ("Windows", f"{platform.release()}, {platform.version()}, {platform.machine()}"),
+            ("Dial", f"{app.dial_state() or 'not found'}, {app.link.kind if app.link else 'not connected'}"),
+            ("Firmware", f"dial {app.fw or 'unknown'}, app {flash.version() or 'none'}"),
+            ("ESP32 boards on USB", len(app.boards)),
+            ("Speech model", f"{report.safe(cfg['whisper_model'])}, {'ready' if app.voice.model else 'failed' if app.voice.failed else 'loading'}"),
+            ("Microphone", "chosen by name" if cfg["microphone"] else "Windows default"),
+            *((name, f"{'shown' if cfg[key] else 'hidden'}, " + (", ".join(
+                f"{'online' if s.online else 'offline'} with {len(s.agents)}" for s in app.sources if s.app == name) or "not found"))
+              for name, key in settings.APPS.items()),
+            ("Other machines", len(cfg["remotes"])),
+            ("Home Assistant", "not set up" if not home else "connected" if home.online else "not connected"),
+            ("Changed settings", ", ".join(f"{k}={report.safe(cfg[k])}" for k, v in DEFAULTS.items()
+                                           if cfg[k] != v and k not in ("remotes", "home_assistant", "quick_prompts", "dial_serial")) or "none"),
+        ], REPORT_LOG)
+        REPORT_FILE.write_text(text, "utf-8")
+        return text
+
+    def open_report(self):
+        os.startfile(REPORT_FILE)
+
+    def new_issue(self):
+        webbrowser.open(ISSUES)
 
     def open_log(self):
         os.startfile(LOG_FILE)
@@ -2008,10 +2051,13 @@ def main():
             print("Agent Dial is already running; see its icon by the clock.", file=sys.stderr)
         return
     DATA.mkdir(parents=True, exist_ok=True)
+    report.KNOWN.update(DEFAULTS, connections.ACTIONS)
     handlers = [logging.FileHandler(LOG_FILE, encoding="utf-8")]
     if sys.stderr:
         handlers.append(logging.StreamHandler())
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", handlers=handlers)
+    logging.getLogger().addHandler(report.handler(REPORT_LOG))
+    log.info("starting")
     logging.getLogger("faster_whisper").setLevel(logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpx2").setLevel(logging.WARNING)      # what the Hugging Face library calls it now

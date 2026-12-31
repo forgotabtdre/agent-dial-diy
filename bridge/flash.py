@@ -14,6 +14,8 @@ import urllib.request
 from functools import lru_cache
 from pathlib import Path
 
+from report import fine
+
 log = logging.getLogger("agent-dial")
 FROZEN = getattr(sys, "frozen", False)
 if FROZEN:                                   # put there by package.ps1
@@ -93,7 +95,7 @@ def esptool(port, *args, heard=lambda line: None):
         stop.cancel()
     said = "\n".join(filter(None, lines))
     if code:
-        log.error("esptool failed (%s):\n%s", code, said)
+        log.error("esptool failed (%s):\n%s", code, fine(said))
         raise RuntimeError(explain(said))
     return said
 
@@ -102,7 +104,7 @@ def check(port):
     """Raise unless this board has the dial's chip and memory. Changes nothing on it."""
     said = esptool(port, "flash-id")
     if "PSRAM 8MB" not in said or not re.search(r"flash size: 16MB", said):
-        log.error("not the dial:\n%s", said)
+        log.error("not the dial:\n%s", fine(said))
         raise RuntimeError("That board isn't the dial, so nothing was written to it.")
 
 

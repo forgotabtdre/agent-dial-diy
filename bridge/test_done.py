@@ -190,6 +190,10 @@ app.audio = types.SimpleNamespace(talk=talk, mic_muted=True)
 app.voice = types.SimpleNamespace(model=True, transcribe=lambda audio: "hello")
 agent_dial.Voice = lambda cfg: types.SimpleNamespace(start=lambda: None, stop=lambda: b"", silent=lambda: app.audio.mic_muted)
 assert agent_dial.Hooks(app).try_voice() == "hello" and talked == [True, False] and app.audio.mic_muted
+hooks, agent_dial.TRY_S = agent_dial.Hooks(app), 60
+agent_dial.threading.Timer(1, hooks.stop_voice).start()              # Done ends it early
+started = time.time()
+assert hooks.try_voice() == "hello" and time.time() - started < 10
 agent_dial.Voice = real
 
 # Writing the firmware: the app lets go of the port first, and only a dial it knows keeps its Wi-Fi
@@ -230,4 +234,23 @@ assert flashed(False, [("BB", "COM5")]) == (["closed", "checked", ("COM3", "ours
 assert flashed(False, fails="Try again.")[2] == "Try again."
 assert flashed(True, stock="theirs") == (["closed", "checked", ("COM3", "theirs", False)], {}, "")
 assert flashed(True, stock="") == ([], {}, "No internet")
+
+# A report names no machine, agent, microphone or address
+import tempfile
+from pathlib import Path
+app = dial("i")
+app.cfg = agent_dial.DEFAULTS | {"remotes": ["sam@studio"], "microphone": "Yeti Nano", "dial_serial": "AA:BB", "sounds": False,
+                                 "home_assistant": {"url": "http://ha.example:8123"}, "quick_prompts": ["Ship it"]}
+app.link, app.answered, app.fw, app.flashing, app.boards = types.SimpleNamespace(kind="USB"), True, "5.11", False, [("AA:BB", "COM3")]
+app.voice, app.home = types.SimpleNamespace(model=True, failed=False), types.SimpleNamespace(online=False)
+app.sources = [types.SimpleNamespace(app="Herdr", online=True, agents=[{"name": "Fix the login page"}], host="sam@studio")]
+agent_dial.flash.version = lambda: "5.11"
+with tempfile.TemporaryDirectory() as folder:
+    agent_dial.REPORT_LOG, agent_dial.REPORT_FILE = Path(folder) / "report.log", Path(folder) / "report.txt"
+    said = agent_dial.Hooks(app).report()
+    assert agent_dial.REPORT_FILE.read_text("utf-8") == said
+for word in "studio", "Yeti", "AA:BB", "ha.example", "Ship it", "login":
+    assert word not in said, said
+for word in "- Dial: ready, USB", "dial 5.11, app 5.11", "- Herdr: shown, online with 1", "- Codex: shown, not found", "sounds=False", "- Other machines: 1":
+    assert word in said, said
 print("ok")

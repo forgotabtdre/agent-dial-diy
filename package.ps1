@@ -1,5 +1,5 @@
 # Build dist\Agent-Dial-Setup-<version>.exe. Needs setup.ps1 once, and: winget install JRSoftware.InnoSetup
-param([string]$Version = '0.3.0')
+param([string]$Version = '0.3.1')
 $ErrorActionPreference = 'Stop'
 $python = "$PSScriptRoot\.venv\Scripts\python.exe"
 $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" |
@@ -24,6 +24,8 @@ foreach ($g in $get) {
 Expand-Archive "$tools\esptool.zip" $tools -Force
 & $python "$PSScriptRoot\bridge\test_flash.py"
 if ($LASTEXITCODE) { throw 'The firmware tests failed.' }
+& $python "$PSScriptRoot\bridge\test_report.py"
+if ($LASTEXITCODE) { throw 'The report tests failed.' }
 & $python "$PSScriptRoot\bridge\test_approve.py"
 if ($LASTEXITCODE) { throw 'The auto-approve tests failed.' }
 & $python "$PSScriptRoot\bridge\test_done.py"
@@ -36,6 +38,7 @@ if ($LASTEXITCODE) { throw 'The Home Assistant token tests failed.' }
     --distpath "$PSScriptRoot\dist" --workpath "$PSScriptRoot\build" --specpath "$PSScriptRoot\build" `
     "$PSScriptRoot\bridge\agent_dial.py"
 if ($LASTEXITCODE) { throw 'PyInstaller failed.' }
+Set-Content "$PSScriptRoot\dist\Agent Dial\_internal\version.txt" $Version -Encoding ascii
 $flash = New-Item -ItemType Directory -Force "$PSScriptRoot\dist\Agent Dial\_internal\flash"
 Copy-Item $firmware "$flash\agent-dial-firmware.bin"
 Copy-Item "$tools\esptool-windows-amd64\esptool.exe", "$tools\esptool-windows-amd64\LICENSE", "$tools\esptool-5.7.0-source.tar.gz" $flash

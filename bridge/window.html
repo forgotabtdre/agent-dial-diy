@@ -201,7 +201,7 @@ async function call(action, args) {
   else if (d.state) take(d.state);
   return d.out;
 }
-const act = (action, args) => call(action, args).then(o => { if (typeof o === 'string' && o !== 'restarting') toast(o); return o; }, e => { toast(e.message); if (state) for (const w of watchers) w(true); });      // put a refused switch back
+const act = (action, args) => call(action, args).then(o => { if (typeof o === 'string' && o !== 'restarting' && action !== 'report') toast(o); return o; }, e => { toast(e.message); if (state) for (const w of watchers) w(true); });      // put a refused switch back
 // A button that shows what came of it beside itself.
 function doer(text, said, busy, run, main) {
   const b = h('button', {className: 'btn' + (main ? ' main' : ''), type: 'button', onclick: async () => {
@@ -452,10 +452,26 @@ function voice() {
 
 function general() {
   const b = (t, a) => h('button', {className: 'btn', type: 'button', onclick: () => act(a)}, t);
+  const version = h('small'), text = h('textarea', {rows: 12, readOnly: true, 'aria-label': 'The report', spellcheck: false, style: 'font:12.5px/1.5 "Cascadia Mono",Consolas,monospace;margin-bottom:12px'}), copied = said();
+  live(s => s.version, v => version.textContent = v === 'from source' ? 'Running from source' : 'Version ' + v);
+  const shown = h('div', {className: 'pad', hidden: true},
+    h('p', null, 'Look it over first, because GitHub issues are public. Names, addresses, prompts, replies and commands are left out.'), text,
+    h('div', {className: 'act'}, h('button', {className: 'btn main', type: 'button', onclick: async () => {
+      try { await navigator.clipboard.writeText(text.value); copied.className = 'said good'; copied.textContent = 'Copied. Paste it into the issue.'; }
+      catch { text.select(); copied.className = 'said bad'; copied.textContent = 'Press Ctrl+C to copy it.'; }
+    }}, 'Copy'), b('New GitHub issue', 'new_issue'), b('Open the file', 'open_report'), copied));
+  const make = h('button', {className: 'btn', type: 'button', onclick: async () => {
+    make.disabled = true; copied.textContent = '';
+    const out = await act('report');
+    if (out) { text.value = out; shown.hidden = false; shown.scrollIntoView({block: 'nearest'}); }
+    make.disabled = false;
+  }}, 'Make report');
   return [h('h1', null, 'General'), h('p', null, 'Alerts and the program itself.'), settings('general'), h('h2', null, 'Troubleshooting'),
+    h('div', {className: 'card', style: 'margin-bottom:12px'}, row(null, 'Report a problem', 'Makes a report to paste into a GitHub issue', make), shown),
     h('div', {className: 'card'}, row(null, 'Log', 'What Agent Dial has been doing. Prompts are not recorded.', b('Open', 'open_log')),
       row(null, 'Settings folder', 'Everything on these pages, as files', b('Open', 'open_folder')),
       row(null, 'Setup guide', 'Go through the first steps again', h('button', {className: 'btn', type: 'button', onclick: () => startSetup()}, 'Run setup')),
+      row(null, 'Agent Dial', version),
       row(null, 'Restart Agent Dial', 'Auto-approve turns off when it restarts', b('Restart', 'restart')))];
 }
 
@@ -503,12 +519,16 @@ function setupAgents() {
 function setupVoice() {
   const mic = h('div'), ok = said(), heard = h('div', {className: 'heard', role: 'status', hidden: true}), model = h('small');
   live(s => s.settings.find(x => x.key === 'microphone'), m => { mic.replaceChildren(control(m, 'setup-')); }, true);
-  const go = h('button', {className: 'btn main', type: 'button', onclick: async () => {
-    go.disabled = true; heard.hidden = true; ok.className = 'said'; ok.textContent = 'Listening. Say something...';
-    const later = setTimeout(() => ok.textContent = 'Writing it down...', 4700);
+  let count = 0;
+  const writing = () => { clearInterval(count); count = 0; go.disabled = true; go.textContent = 'Test it'; ok.textContent = 'Writing it down...'; };
+  const go = h('button', {className: 'btn main', type: 'button', style: 'min-width:92px;font-variant-numeric:tabular-nums', onclick: async () => {
+    if (count) { writing(); act('stop_voice'); return; }
+    let left = 10;                       // seconds, as TRY_S in agent_dial.py
+    heard.hidden = true; ok.className = 'said'; ok.textContent = 'Listening. Say something...'; go.textContent = `Done (${left})`;
+    count = setInterval(() => { if (--left) go.textContent = `Done (${left})`; else writing(); }, 1050);
     try { const text = await call('try_voice'); heard.textContent = '\u201c' + text + '\u201d'; heard.hidden = false; ok.className = 'said good'; ok.textContent = 'It works.'; }
     catch (e) { ok.className = 'said bad'; ok.textContent = e.message; }
-    clearTimeout(later); go.disabled = state.voice !== 'ready';
+    clearInterval(count); count = 0; go.textContent = 'Test it'; go.disabled = state.voice !== 'ready';
   }}, 'Test it');
   const again = h('button', {className: 'btn', type: 'button', onclick: () => act('load_voice')}, 'Try again');
   live(s => s.voice, v => {
@@ -517,7 +537,7 @@ function setupVoice() {
   return ['Set up your voice', 'You hold the knob and talk to send a prompt. Speech is turned into text on this PC, and recordings are never saved.',
     h('div', {className: 'card'}, row(null, 'Speech model', model, again), row('voice', 'Microphone', 'The one on this PC. The dial has no part in the sound.', mic),
       row(null, 'Test', ok, go), heard),
-    h('p', {className: 'note'}, 'The test records for four seconds, and nothing is sent to an agent. If your microphone is muted, it\u2019s unmuted for the test and muted again after, just like when you hold the knob.')];
+    h('p', {className: 'note'}, 'Press Done when you\u2019ve finished talking. Nothing is sent to an agent. If your microphone is muted, it\u2019s unmuted for the test and muted again after, just like when you hold the knob.')];
 }
 
 function setupExtras() {

@@ -264,6 +264,13 @@ pairing key.
 | `sleep_after_absent_s` | Seconds before the screen sleeps when nobody is there. Needs the sensor below |
 | `dial_serial` | The dial's USB serial number, if you have other ESP32 boards plugged in |
 
+## Report a problem
+
+On the General page, press **Make report**. It shows a report you can copy into a
+[new issue](https://github.com/forgotabtdre/agent-dial-diy/issues/new), and saves it as `agent-dial-report.txt` in the
+settings folder. It has your app, firmware and Windows versions, what's connected, and recent errors. It leaves out names,
+addresses, prompts, replies and commands, but look it over before you post it, because issues are public.
+
 ## Optional presence sensor
 
 An HLK-LD2410C sensor lets the screen sleep when nobody is there. It connects to the 4-pin UART connector and is detected
@@ -286,7 +293,7 @@ Set-ExecutionPolicy -Scope Process Bypass   # lets this terminal run the scripts
 .\setup.ps1                      # once: build tools, about 8 GB on disk
 .\build.ps1 -Flash               # builds the firmware and writes it to the dial
 .\start.ps1                      # runs the app from source
-.\package.ps1 -Version 0.3.0     # builds the installer into dist
+.\package.ps1 -Version 0.3.1     # builds the installer into dist
 ```
 
 - Quit Agent Dial from the menu by the clock before you flash the dial or run `start.ps1`.
@@ -307,7 +314,7 @@ If the app can't write the firmware, you can do it yourself. This erases everyth
 4. Run this from the folder with the download, using your port and the file's version:
 
    ```powershell
-   py -m esptool --port COM3 --baud 921600 write-flash 0 agent-dial-firmware-0.3.0.bin
+   py -m esptool --port COM3 --baud 921600 write-flash 0 agent-dial-firmware-0.3.1.bin
    ```
 
 ## Go back to Elecrow's firmware
