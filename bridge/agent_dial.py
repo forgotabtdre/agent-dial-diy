@@ -37,6 +37,7 @@ import t3link
 from home import Home, choices
 from link import UsbLink, WifiLink, find_port
 from pcaudio import PcAudio
+from practice import Practice
 from sound import Chimes, quiet
 from tray import Tray
 from vault import Vault
@@ -699,7 +700,7 @@ class Hooks:
             "setup": bool(app.saved.get("setup")),       # the guide has not been finished yet
             "link": link.kind if link else "",
             "dial": app.dial_state(),
-            "lesson": sorted(app.learned) if app.lesson else None,
+            "lesson": app.lesson.view() if app.lesson else None,
             "voice": "ready" if app.voice.model else "failed" if app.voice.failed else "loading",
             "brightness": app.saved.get("brightness", 60),
             "agents": {name: shown.count(s) for s, name in (("b", "need you"), ("w", "working"), ("d", "done"), ("i", "idle"))},
@@ -795,8 +796,8 @@ class Hooks:
             self.app.save()
         self.on_loop(go)
 
-    def lesson(self, on):
-        self.on_loop(lambda: self.app.practice(on))
+    def lesson(self, on, again=False):
+        self.on_loop(lambda: self.app.practice(on, again))
 
     def lights(self, status):
         """Show on the dial and its ring what an agent with this status looks like."""
@@ -815,20 +816,31 @@ class Hooks:
         """Record a few seconds and return what was heard. Nothing is kept or sent anywhere."""
         if self.app.voice.model is None:
             raise ValueError("The speech model isn't ready yet.")
-        if self.app.audio.mic_muted:
-            raise ValueError("Your microphone is muted in Windows. Unmute it and try again.")
+        if self.app.recording:
+            raise ValueError("The dial is recording. Let go of the knob first.")
         if not self.testing.acquire(blocking=False):
             raise ValueError("A test is already running.")
         try:
-            ear = Voice(self.app.cfg)            # its own recording, so a held knob isn't disturbed
+            ear, audio_control = Voice(self.app.cfg), self.app.audio
             try:
+                audio_control.talk(True)         # as holding the knob does: opens a muted microphone, and mutes it after
+                until = time.time() + 2
+                while audio_control.mic_muted and time.time() < until:
+                    time.sleep(0.05)
                 ear.start()
+                time.sleep(0.5)
+                if ear.silent():
+                    audio_control.talk(True, True)
                 time.sleep(TRY_S)
             except Exception as e:
                 log.error("microphone test failed: %s", e)
                 raise RuntimeError("The microphone didn't open. Choose another one.") from None
             finally:
                 silent, audio = ear.silent(), ear.stop()
+                still_muted = audio_control.mic_muted
+                audio_control.talk(False)
+            if still_muted:
+                raise RuntimeError("Your microphone is muted and couldn't be unmuted. Check Windows' sound settings.")
             if silent:
                 raise RuntimeError("No sound came in. Check that it's the right microphone.")
             heard = self.app.voice.transcribe(audio)
@@ -985,8 +997,7 @@ class App:
         for key in ("pet", "sounds"):          # kept with the pairing key until 1.0
             if key in self.saved:
                 self.cfg[key] = self.saved.pop(key)
-        self.lesson, self.learned = 0, set()   # practicing until this time, and what has been tried
-        self.practice_down, self.demo = None, ("", 0)
+        self.lesson, self.lesson_until, self.demo = None, 0, ("", 0)      # the setup guide's practice and light demo
         self.linked_at, self.answered = 0, False       # a board with other firmware links but never answers
         self.sensor = False        # whether the dial has the presence sensor
         self.limits, self.limit_at, self.limits_read = [], 0, 0
@@ -1070,40 +1081,16 @@ class App:
     def leave(self, restart=False):
         self.leaving = "restart" if restart else "quit"
 
-    # -- the setup guide's practice: presses and holds are only noticed, so nothing is recorded, sent or answered
-    def practice(self, on):
+    # -- the setup guide's practice
+    def practice(self, on, again=False):
         """The guide asks again every few seconds, so practice ends by itself if its window closes."""
-        if on and not self.lesson:
+        if on and (again or not self.lesson):
             if self.state != "idle" or self.pressed_at:
                 return
-            self.learned = set()
-        self.lesson = time.time() + LESSON_S if on else 0
+            self.lesson = Practice()
+        self.lesson_until = time.time() + LESSON_S
         if not on:
-            self.end_practice()
-
-    def end_practice(self):
-        self.lesson, self.practice_down, self.demo = 0, None, ("", 0)
-        if self.state == "listen":
-            self.state = "idle"          # not set(): the microphone was never opened
-
-    def practiced(self, event):
-        """Whether practice deals with this event, instead of what it normally does."""
-        now = time.time()
-        if event in ("cw", "ccw", "next", "prev"):
-            self.learned.add("turn" if event in ("cw", "ccw") else "swipe")
-            return False                 # harmless, so it really happens
-        if event == "down":
-            self.practice_down = now
-        elif event == "held" and self.practice_down and now - self.practice_down >= HOLD_S:
-            self.state = "listen"        # what it looks like, without recording
-        elif event == "up" and self.practice_down:
-            self.learned.add("hold" if now - self.practice_down >= HOLD_S else "press")
-            self.practice_down = None
-            if self.state == "listen":
-                self.state = "idle"
-        elif event == "click":
-            self.learned.add("press")
-        return True
+            self.lesson, self.demo = None, ("", 0)
 
     # -- view
     def pages(self):
@@ -1188,6 +1175,8 @@ class App:
         if time.time() < until:
             return self.real_frame() | {"a": [["Example", "This PC", status, 0, ""]], "sel": 0, "v": "idle", "txt": "", "pg": AGENTS,
                                         "di": 0, "dark": False, "dim": False}
+        if self.lesson:
+            return self.real_frame() | self.lesson.frame(time.time())
         return self.real_frame()
 
     def real_frame(self):
@@ -1756,16 +1745,15 @@ class App:
             self.voice.stop()
             self.recording, self.pressed_at = False, None
             self.set("idle")
-        elif self.practice_down:
-            self.practice_down, self.state = None, "idle"
 
     def from_dial(self, msg):
         self.answered = True
         handler = {"cw": lambda: self.turn(1), "ccw": lambda: self.turn(-1), "down": self.down, "up": self.up,
                    "held": self.held, "hold": self.hold, "click": self.tap,
                    "next": lambda: self.swipe(1), "prev": lambda: self.swipe(-1)}.get(msg.get("e"))
-        if handler and self.lesson and self.practiced(msg["e"]):
+        if self.lesson and handler or self.lesson and msg.get("e") == "held":
             self.used_at = time.time()
+            self.lesson.event(msg["e"], self.used_at)
         elif handler:
             self.used_at = time.time()
             handler()
@@ -1827,8 +1815,8 @@ class App:
                 if self.state == "confirm":
                     log.info("prompt timed out without a press")
                 self.set("idle")
-            if self.lesson and now > self.lesson:
-                self.end_practice()
+            if self.lesson and now > self.lesson_until:
+                self.practice(False)
             self.go_home(now)
             self.warn_limits()
             if self.link is None:

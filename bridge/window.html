@@ -464,7 +464,7 @@ function setupVoice() {
   live(s => s.settings.find(x => x.key === 'microphone'), m => { mic.replaceChildren(control(m, 'setup-')); }, true);
   const go = h('button', {className: 'btn main', type: 'button', onclick: async () => {
     go.disabled = true; heard.hidden = true; ok.className = 'said'; ok.textContent = 'Listening. Say something...';
-    const later = setTimeout(() => ok.textContent = 'Writing it down...', 4200);
+    const later = setTimeout(() => ok.textContent = 'Writing it down...', 4700);
     try { const text = await call('try_voice'); heard.textContent = '\u201c' + text + '\u201d'; heard.hidden = false; ok.className = 'said good'; ok.textContent = 'It works.'; }
     catch (e) { ok.className = 'said bad'; ok.textContent = e.message; }
     clearTimeout(later); go.disabled = state.voice !== 'ready';
@@ -476,7 +476,7 @@ function setupVoice() {
   return ['Set up your voice', 'You hold the knob and talk to send a prompt. Speech is turned into text on this PC, and recordings are never saved.',
     h('div', {className: 'card'}, row(null, 'Speech model', model, again), row('voice', 'Microphone', 'The one on this PC. The dial has no part in the sound.', mic),
       row(null, 'Test', ok, go), heard),
-    h('p', {className: 'note'}, 'The test records for four seconds. It isn\u2019t sent to an agent.')];
+    h('p', {className: 'note'}, 'The test records for four seconds, and nothing is sent to an agent. If your microphone is muted, it\u2019s unmuted for the test and muted again after, just like when you hold the knob.')];
 }
 
 function setupExtras() {
@@ -486,7 +486,7 @@ function setupExtras() {
 }
 
 const TRY = [['turn', 'Turn the knob', 'This chooses an agent.'], ['press', 'Press the knob', 'This reads the agent\u2019s last reply, or opens its question.'],
-  ['hold', 'Hold the knob, then let go', 'This is how you talk to an agent. The ring turns red while it listens.'], ['swipe', 'Swipe the screen', 'This changes page, to usage limits, lights or volume.']];
+  ['hold', 'Hold the knob and talk, then let go', 'The ring turns red while it listens, and then you see your words. Press to send them.'], ['swipe', 'Swipe the screen', 'This changes page, to usage limits, lights or volume.']];
 const RING = [['b', '#ffa51f', 'Amber', 'An agent needs you'], ['w', '#3b9eff', 'Blue', 'Agents are working'], ['d', '#35d07f', 'Green', 'An agent is done']];
 let practicing = false, askedAt = 0;
 const tried = new Set();
@@ -502,12 +502,16 @@ function setPractice(on) {
 function setupUse() {
   const card = h('div', {className: 'card'}), top = h('div', {className: 'pad', role: 'status'}), lamps = {}, start = h('div'), shown = said();
   const rows = TRY.map(([id, title, text]) => { const mark = h('div', {className: 'tick'}); const r = row(null, title, text); r.prepend(mark); card.append(r); return [id, mark, r]; });
-  live(s => [s.lesson, s.dial], ([done, dial]) => {
-    for (const d of done || []) tried.add(d);
-    const next = TRY.find(([id]) => !tried.has(id));
+  const again = h('button', {className: 'btn', type: 'button', hidden: true, onclick: () => { tried.clear(); act('lesson', {on: true, again: true}); }}, 'Practice again');
+  const words = h('span'); top.append(words);
+  live(s => [s.lesson, s.dial], ([lesson, dial]) => {
+    for (const d of lesson?.done || []) tried.add(d);
+    const next = TRY.find(([id]) => !tried.has(id)), now = lesson?.example ? TRY.filter(([id]) => tried.has(id)).at(-1) : next;
     rows.forEach(([id, mark, r], i) => { const ok = tried.has(id); mark.className = 'tick' + (ok ? ' ok' : ''); mark.replaceChildren(ok ? icon('check') : String(i + 1));
-      mark.setAttribute('aria-label', ok ? 'Done' : 'To do'); r.classList.toggle('now', dial === 'ready' && next?.[0] === id); });
-    top.textContent = dial !== 'ready' ? 'Connect the dial to practice. You can also just read through these.' : next ? 'Try each one on your dial. Nothing is recorded or sent while you practice.' : 'You\u2019ve got it. Now see what the lights mean.';
+      mark.setAttribute('aria-label', ok ? 'Done' : 'To do'); r.classList.toggle('now', dial === 'ready' && now?.[0] === id); });
+    words.textContent = dial !== 'ready' ? 'Connect the dial to practice. You can also just read through these.' : lesson?.example ? 'That\u2019s it. The dial is showing you an example of what it does.'
+      : next ? 'Look at your dial and do what it says. It\u2019s all examples, so nothing is recorded or sent.' : 'You\u2019ve got it. Now see what the lights mean.';
+    again.hidden = dial !== 'ready' || !!next || !!lesson?.example;
   });
   const play = h('button', {className: 'btn', type: 'button', onclick: async () => {
     play.disabled = true;
@@ -525,7 +529,7 @@ function setupUse() {
   const ring = RING.map(([status, color, name, text]) => lamps[status] = h('div', {className: 'row low'}, h('i', {className: 'lamp', style: 'background:' + color}), h('div', {className: 'what'}, h('b', null, name), h('small', null, text))));
   live(s => s.settings.find(x => x.key === 'start_with_windows'), w => { start.replaceChildren(control(w, 'setup-')); }, true);
   card.prepend(top);
-  return ['Try the dial', 'Do each of these on the dial to get a feel for it.', card,
+  return ['Try the dial', 'The dial walks you through each action and shows you an example.', card, h('div', {className: 'act', style: 'margin-top:12px'}, again),
     h('h2', null, 'What the light ring means'), h('div', {className: 'card'}, ring), h('div', {className: 'act', style: 'margin-top:12px'}, play, shown),
     h('h2', null, 'Later'), h('div', {className: 'card'}, row(null, 'Start with Windows', 'Agent Dial keeps running by the clock', start),
       row(null, 'Open this app again', 'From the Start menu, or the ring icon by the clock'))];

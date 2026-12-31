@@ -70,8 +70,8 @@ def dial(status):
     app = agent_dial.App.__new__(agent_dial.App)
     app.cleared, app.sources, app.key, app.page = set(), [src], ("h", "p"), agent_dial.AGENTS
     app.cfg, app.auto, app.t3, app.job, app.records = {"quick_prompts": ["Go"]}, set(), T3(), 0, 0
-    app.pressed_at = app.pressing = app.practice_down = None
-    app.lesson, app.learned, app.demo = 0, set(), ("", 0)
+    app.pressed_at = app.pressing = app.lesson = None
+    app.demo = ("", 0)
     app.recording, app.held_at, app.choice, app.sheet, app.actions, app.until = False, 0, 0, [], [], 0
     app.state, app.text, app.done = "idle", "", []
     app.audio = types.SimpleNamespace(talk=lambda *on: None, mic_muted=False)
@@ -147,19 +147,48 @@ app = dial("d")
 app.home, app.limits, app.limits_read = None, [], time.time()
 assert app.pages() == [agent_dial.AGENTS, agent_dial.VOLUME]
 
-# Practice in the setup guide notices every action, but records, opens and sends nothing
-app = dial("b")
-app.saved, app.save, app.slip, app.slip_at = {}, lambda: None, 0, 0
+# During the setup guide's practice nothing is recorded, opened or sent, and afterwards all is as before
+app = dial("d")
 app.practice(True)
-app.from_dial({"e": "down"}), app.from_dial({"e": "up"})
-assert app.learned == {"press"} and app.state == "idle" and app.records == 0
-app.from_dial({"e": "down"})
-app.practice_down -= 1
-app.from_dial({"e": "held"})
-assert app.state == "listen"                                         # shown, though nothing is recorded
-app.from_dial({"e": "up"}), app.from_dial({"e": "cw"})
-assert app.learned == {"press", "hold", "turn"} and app.state == "idle" and app.records == 0 and not app.done
+for e in "cw", "down", "up", "click", "next", "down", "held", "up":
+    app.from_dial({"e": e})
+assert app.state == "idle" and app.records == 0 and not app.done and app.page == agent_dial.AGENTS
 app.practice(False)
 press_knob(app)
-assert app.state != "idle" and not app.lesson                        # back to normal
+assert app.state != "idle" and app.lesson is None
+
+from practice import Practice
+p, shows = Practice(), lambda now: (p.frame(now)["v"], p.view()["done"])
+assert shows(0) == ("reply", []) and "Turn" in p.frame(0)["txt"]
+p.event("next", 1)
+assert shows(1) == ("reply", [])                                     # only the action it asks for counts
+p.event("cw", 2)
+assert shows(2) == ("idle", ["turn"]) and p.frame(2)["sel"] == 1     # the example moves along
+assert "Press" in p.frame(6)["txt"]
+p.event("down", 7), p.event("up", 7.1)
+assert "example" in p.frame(7.2)["txt"] and "Hold" in p.frame(14)["txt"]
+p.event("down", 15)
+assert shows(15.2)[0] == "reply" and shows(16)[0] == "listen"
+p.event("up", 17)
+assert shows(17)[0] == "confirm"
+p.event("click", 18)
+assert shows(18)[0] == "sent" and "Swipe" in p.frame(22)["txt"]
+p.event("prev", 23)
+assert p.frame(23)["pg"] == agent_dial.VOLUME and shows(28) == ("reply", ["turn", "press", "hold", "swipe"])
+
+# The guide's microphone test opens a muted microphone, as holding the knob does, and mutes it again
+app, talked, agent_dial.TRY_S = dial("d"), [], 0
+
+
+def talk(on, silent=False):
+    talked.append(on)
+    app.audio.mic_muted = not on and app.muted_before
+
+
+real, app.muted_before = agent_dial.Voice, True
+app.audio = types.SimpleNamespace(talk=talk, mic_muted=True)
+app.voice = types.SimpleNamespace(model=True, transcribe=lambda audio: "hello")
+agent_dial.Voice = lambda cfg: types.SimpleNamespace(start=lambda: None, stop=lambda: b"", silent=lambda: app.audio.mic_muted)
+assert agent_dial.Hooks(app).try_voice() == "hello" and talked == [True, False] and app.audio.mic_muted
+agent_dial.Voice = real
 print("ok")

@@ -39,7 +39,7 @@ the dial, so if you're updating, you'll have to set up Wi-Fi again.
 3. Run this from the folder with the download, using your port and the file's version:
 
    ```powershell
-   py -m esptool --port COM3 --baud 921600 write-flash 0 agent-dial-firmware-0.2.0.bin
+   py -m esptool --port COM3 --baud 921600 write-flash 0 agent-dial-firmware-0.2.1.bin
    ```
 
 ### 2. Install the app
@@ -53,7 +53,8 @@ The first time it opens, a setup guide takes you through five steps:
 2. **Agents:** finds Claude Code, Codex, T3 Code and Herdr on your PC, and tells you what each one needs.
 3. **Voice:** lets you pick a microphone and test it. The speech model (about 500 MB) downloads in the background.
 4. **Extras:** Home Assistant, Wi-Fi and other machines. These are optional.
-5. **Practice:** you try each control on the dial and see what the light colors mean. Nothing is recorded or sent.
+5. **Practice:** the dial tells you what to try, then shows an example of what it does. You also see what the light colors
+   mean. Nothing is recorded or sent.
 
 You can skip it, or run it again from the General page. After that, open the app from the Start menu or the ring icon by
 the clock.
@@ -295,7 +296,7 @@ Set-ExecutionPolicy -Scope Process Bypass   # lets this terminal run the scripts
 .\setup.ps1                      # once: build tools, about 8 GB on disk
 .\build.ps1 -Flash               # builds the firmware and writes it to the dial
 .\start.ps1                      # runs the app from source
-.\package.ps1 -Version 0.2.0     # builds the installer into dist
+.\package.ps1 -Version 0.2.1     # builds the installer into dist
 ```
 
 - Quit Agent Dial from the menu by the clock before you flash the dial or run `start.ps1`.
