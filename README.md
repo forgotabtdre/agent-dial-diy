@@ -210,10 +210,39 @@ When the cable is plugged in, the dial uses that instead.
 Traffic between the dial and the PC is encrypted. The dial stores its key and your Wi-Fi password unencrypted, though, so
 press Forget Wi-Fi before you give it away.
 
-## Privacy
+## Speech and privacy
 
-Speech is transcribed on your PC. Audio isn't saved, and your prompts aren't logged. The log only says that a prompt was
-recorded, sent or canceled, and for which agent. Auto-approved requests are the exception.
+Your voice is turned into text on your PC, not by a cloud service:
+
+1. While you hold the knob, the app records from your PC's microphone into memory. The dial itself has no part in the audio.
+2. When you let go, [faster-whisper](https://github.com/SYSTRAN/faster-whisper) transcribes the recording on your processor.
+   It runs OpenAI's open source Whisper model, needs no account or API key, and doesn't use your graphics card.
+3. The dial shows you the text. The recording is never written to disk.
+
+You can pick the model in the app under Voice and prompts. All three are English only.
+
+| Setting | Model |
+| --- | --- |
+| Fast | `base.en` |
+| Standard (default) | `small.en`, about 500 MB |
+| Accurate | `medium.en` |
+
+### Check it yourself
+
+1. Connect the dial by USB and send one prompt, so the speech model gets downloaded.
+2. Turn off Wi-Fi and unplug the network cable on your PC.
+3. Hold the knob, talk and let go. Your words still show up on the dial.
+
+The code is the `Voice` class in [`bridge/agent_dial.py`](bridge/agent_dial.py).
+
+### What does use the internet
+
+- The model is downloaded from Hugging Face the first time, and the app may check there for a newer copy when it loads it.
+  Neither sends any audio or text.
+- Once you send a prompt, its text goes to your agent like anything you type, and from there to the service behind it.
+
+The log says that a prompt was recorded, sent or canceled, and for which agent, but not what you said. Auto-approved
+requests are the exception: the log includes the start of the request.
 
 ## Settings
 
