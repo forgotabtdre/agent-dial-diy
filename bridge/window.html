@@ -403,7 +403,7 @@ function flasher(pre) {
     go.textContent = !known ? 'Flash the dial' : fw.old ? 'Update to ' + fw.new : 'Flash again';
     about.textContent = busy ? 'Leave the dial plugged in and Agent Dial open.' : !fw.new ? 'This copy of Agent Dial came without the firmware.'
       : !boards.length ? 'Plug the dial into this PC to put firmware on it.'
-      : known ? 'It takes about half a minute. The dial keeps its Wi-Fi.' : 'This puts the Agent Dial firmware on it and takes about half a minute. It replaces what\u2019s on the dial now, and you can go back later.';
+      : known ? 'It takes about half a minute. The dial keeps its Wi-Fi.' : 'This puts the Agent Dial firmware on it and takes about half a minute. It replaces what\u2019s on the dial now. You can go back to stock later, at the bottom of the Dial page.';
     ok.className = 'said' + (busy ? '' : flash.error ? ' bad' : ' good');
     ok.textContent = busy ? flash.percent ? flash.percent + '%' : flash.now : flash.error || wrote;
     hand.hidden = busy || !(flash.error || !fw.new);
@@ -430,7 +430,7 @@ function dial() {
     face.setAttribute('aria-label', link ? `${n} ${w}` : 'offline');
     title.textContent = link ? 'Connected over ' + link : 'Dial not found';
     const parts = Object.entries(a).filter(([, v]) => v).map(([k, v]) => `${v} ${k === 'need you' && v === 1 ? 'needs you' : k}`);
-    text.textContent = link ? parts.join(', ') || 'No agents right now' : 'Plug it in by USB; it is found by itself.'; if (dial === 'firmware') { title.textContent = 'This dial needs its firmware'; text.textContent = 'It is plugged in but does not answer. Put the firmware on it below.'; } if (dial === 'flashing') { title.textContent = 'Putting the firmware on it'; text.textContent = 'Leave it plugged in.'; } reset.hidden = link !== 'USB'; });
+    text.textContent = link ? parts.join(', ') || 'No agents right now' : 'Plug it in by USB; it is found by itself.'; if (dial === 'firmware') { title.textContent = 'This dial needs its firmware'; text.textContent = 'It is plugged in but does not answer. Put the firmware on it below.'; } if (dial === 'waiting') { title.textContent = 'Checking the dial'; text.textContent = 'Waiting for it to answer...'; } if (dial === 'flashing') { title.textContent = 'Putting the firmware on it'; text.textContent = 'Leave it plugged in.'; } reset.hidden = link !== 'USB'; });
   const out = h('small'), range = h('input', {type: 'range', min: 5, max: 100, step: 5, id: 'bright', 'aria-label': 'Brightness', oninput: () => out.textContent = range.value + '%', onchange: () => act('brightness', {percent: +range.value})});
   live(s => s.brightness, b => { if (!range.matches(':active')) { range.value = b; out.textContent = b + '%'; } });
   const has = h('small');
@@ -629,7 +629,7 @@ for (const [n, [title, build]] of Object.entries(pages)) {
   $('nav').append(made[n].button); $('main').append(made[n].section);
 }
 const foot = h('div', {className: 'foot', role: 'status'}); $('nav').append(foot);
-live(s => [s.link, s.dial], ([l, d]) => foot.replaceChildren(...status(d === 'flashing' ? '' : l && d !== 'firmware' ? 'on' : 'off', d === 'flashing' ? 'Writing firmware' : !l ? 'Dial not found' : d === 'firmware' ? 'Dial needs firmware' : 'Dial on ' + l)));
+live(s => [s.link, s.dial], ([l, d]) => foot.replaceChildren(...status(d === 'flashing' || d === 'waiting' ? '' : l && d !== 'firmware' ? 'on' : 'off', d === 'flashing' ? 'Writing firmware' : d === 'firmware' ? 'Dial needs firmware' : d === 'waiting' ? 'Checking the dial' : !l ? 'Dial not found' : 'Dial on ' + l)));
 go('apps');
 
 async function poll() {

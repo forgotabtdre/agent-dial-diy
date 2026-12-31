@@ -253,4 +253,30 @@ for word in "studio", "Yeti", "AA:BB", "ha.example", "Ship it", "login":
     assert word not in said, said
 for word in "- Dial: ready, USB", "dial 5.11, app 5.11", "- Herdr: shown, online with 1", "- Codex: shown, not found", "sounds=False", "- Other machines: 1":
     assert word in said, said
+
+# A board with the maker's firmware drops the link every few seconds, and still turns out to need firmware
+app, clock = dial("i"), [1000]
+app.link, app.answered, app.silent, app.linked_at, app.flashing, app.boards = None, False, "", 0, False, [("AA", "COM3")]
+app.reader = lambda link: None
+real, agent_dial.time = agent_dial.time, types.SimpleNamespace(time=lambda: clock[0])
+usb = lambda: types.SimpleNamespace(kind="USB", where="COM3", close=lambda: None)
+seen = []
+for _ in range(4):
+    app.adopt(usb())
+    seen.append(app.dial_state())
+    clock[0] += 3
+    app.drop()
+    seen.append(app.dial_state())
+    clock[0] += 2
+assert seen == ["waiting"] * 6 + ["firmware"] * 2, seen
+app.boards = []
+assert app.dial_state() == ""                                        # unplugged
+app.boards = [("AA", "COM3")]
+app.adopt(usb()), app.from_dial({"e": "stat", "fw": "agent-dial 5.11"})
+assert app.dial_state() == "ready" and app.fw == "5.11"
+app.drop()
+assert app.dial_state() == ""
+app.adopt(usb())
+assert app.dial_state() == "waiting"                                 # a dial that did answer starts afresh
+agent_dial.time = real
 print("ok")

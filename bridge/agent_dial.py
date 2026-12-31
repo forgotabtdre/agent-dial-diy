@@ -877,7 +877,7 @@ class Hooks:
             error = f"The firmware couldn't be written ({type(e).__name__}). See the log."
         finally:
             app.flash = {"percent": 0, "error": error, "now": ""}
-            app.flashing = False
+            app.silent, app.flashing = "", False         # wait for its answer afresh
             self.writing.release()
 
     def load_voice(self):
@@ -1104,6 +1104,7 @@ class App:
                 self.cfg[key] = self.saved.pop(key)
         self.lesson, self.lesson_until, self.demo = None, 0, ("", 0)      # the setup guide's practice and light demo
         self.linked_at, self.answered = 0, False       # a board with other firmware links but never answers
+        self.silent = ""           # the port of a board that hasn't answered yet, across reconnects
         self.fw = ""               # the dial's firmware version, once it has said so over USB
         self.boards, self.usb = [], threading.Lock()   # what is plugged in; held to open a port
         self.flashing, self.flash = False, {"percent": 0, "error": "", "now": ""}
@@ -1162,9 +1163,12 @@ class App:
         """"ready", "waiting" for its first answer, "firmware" when it gives none, "flashing", or "" with no dial."""
         if self.flashing:
             return "flashing"
-        if not self.link:
+        if self.link and self.answered:
+            return "ready"
+        # The maker's firmware doesn't read what it is sent, so that link drops and comes back every few seconds.
+        if not self.link and self.silent not in [port for _, port in self.boards]:
             return ""
-        return "ready" if self.answered else "waiting" if time.time() - self.linked_at < ANSWER_DIAL_S else "firmware"
+        return "waiting" if time.time() - self.linked_at < ANSWER_DIAL_S else "firmware"
 
     def serve_window(self, first=False):
         """From the start and at the same address as last time, for a window that is still open."""
@@ -1844,15 +1848,20 @@ class App:
         if self.link:
             self.drop()
         self.fw = ""
-        self.link, self.linked_at = link, time.time()
+        self.link = link
+        if link.where != self.silent:
+            self.silent, self.linked_at = link.where, time.time()
+            log.info("dial connected over %s (%s)", link.kind, link.where)
         self.answered = link.kind != "USB"        # over Wi-Fi, only a paired dial connects at all
+        if self.answered:
+            self.silent = ""
         threading.Thread(target=self.reader, args=(link,), daemon=True).start()
-        log.info("dial connected over %s (%s)", link.kind, link.where)
 
     def drop(self):
         link, self.link, self.fw = self.link, None, ""
         if link:
-            log.info("dial disconnected")
+            if self.answered:
+                log.info("dial disconnected")
             try:
                 link.close()
             except Exception:
@@ -1863,7 +1872,7 @@ class App:
             self.set("idle")
 
     def from_dial(self, msg):
-        self.answered = True
+        self.answered, self.silent = True, ""
         if m := re.fullmatch(r"agent-dial (\d+\.\d+)", str(msg.get("fw", ""))):
             self.fw = m[1]
         handler = {"cw": lambda: self.turn(1), "ccw": lambda: self.turn(-1), "down": self.down, "up": self.up,
