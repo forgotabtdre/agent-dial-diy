@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import time
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("AGENT_DIAL_DATA", tempfile.mkdtemp())   # agent_dial reads DATA at import: never the real folder
@@ -127,6 +128,13 @@ def main():
     from tray import soon
     assert soon(lambda: 5) == 5 and soon(lambda: time.sleep(5), 0.1) is None      # one that hangs doesn't hold up the menu
     print("works alone")
+
+    # RTS has to drop before DTR, or every connection restarts the dial.
+    order, port = [], link._Port()
+    with unittest.mock.patch.multiple(link.serial.Serial, _update_rts_state=lambda s: order.append("rts"),
+                                      _update_dtr_state=lambda s: order.append("dtr")):
+        port._update_dtr_state()
+    assert order == ["rts", "dtr"]
 
     dial.close()
     time.sleep(0.5)          # let the app notice the port went away

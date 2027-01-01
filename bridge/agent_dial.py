@@ -875,7 +875,7 @@ class Hooks:
         if not self.writing.acquire(blocking=False):
             raise ValueError("Firmware is already being flashed.")
         keep = bool(not stock and app.link and app.answered and app.link.where == port)      # an update: the dial keeps its Wi-Fi
-        app.flash = {"percent": 0, "error": "", "now": "Downloading stock firmware..." if stock else "Checking the board..."}
+        app.flash = {"percent": 0, "error": "", "now": "Downloading stock firmware..." if stock else "Checking the board. This can take 10 seconds..."}
         with app.usb:                    # from here on, the connector leaves the port alone
             app.flashing = True
         threading.Thread(target=self._flash, args=(serial, keep, stock), daemon=True).start()
@@ -900,7 +900,7 @@ class Hooks:
         error = ""
         try:
             image = flash.stock() if stock else flash.IMAGE.read_bytes()      # before the dial is let go
-            app.flash.update(now="Checking the board...")
+            app.flash.update(now="Checking the board. This can take 10 seconds...")
             self.on_loop(go)
             log.info("flashing firmware %s, %s", "from Elecrow" if stock else flash.version(), "keeping the dial's settings" if keep else "from scratch")
             flash.check(port())

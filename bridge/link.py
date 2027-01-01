@@ -4,6 +4,7 @@ import hmac
 import os
 import socket
 import struct
+import sys
 
 import serial
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -21,11 +22,21 @@ def find_port(want_serial=""):
     return next((port for serial, port in boards() if not want_serial or serial == want_serial.upper()), None)
 
 
+class _Port(serial.Serial):
+    """Opens without restarting the dial. macOS raises both control lines on opening, and RTS alone is the chip's
+    reset signal, so RTS has to drop before DTR; pyserial drops DTR first."""
+
+    def _update_dtr_state(self):
+        if sys.platform != "win32":
+            self._update_rts_state()
+        super()._update_dtr_state()
+
+
 class UsbLink:
     kind = "USB"
 
     def __init__(self, name):
-        port = serial.Serial()
+        port = _Port()
         port.port, port.baudrate, port.timeout, port.write_timeout = name, 115200, 0.5, 2
         port.dtr = port.rts = False      # opening must not reset the board
         port.open()

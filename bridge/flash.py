@@ -74,6 +74,8 @@ def parts(image, keep):
 def explain(said):
     if "ould not open" in said:
         return "Can't open the USB port. Close other programs that use the dial, check the cable and try again."
+    if "Failed to connect" in said:
+        return "The dial isn't responding, so nothing was changed. Unplug it, plug it back in and try again."
     if "This chip is" in said:
         return "Flashing canceled. The selected board isn't a CrowPanel 1.46\" dial."
     return "Flashing failed. Unplug the dial, plug it back in and try again."

@@ -26,6 +26,7 @@ for bad in b"", b"\xe9", bytes(0x10000):
         raise SystemExit("a damaged image was accepted")
     except RuntimeError:
         pass
+assert "nothing was changed" in flash.explain("Failed to connect to ESP32-S3: No serial data received.")
 assert flash.older("5.9", "5.10") and not flash.older("5.11", "5.11") and not flash.older("", "5.11")
 
 FAKE = r'''
