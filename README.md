@@ -298,7 +298,7 @@ Set-ExecutionPolicy -Scope Process Bypass   # lets this terminal run the scripts
 .\setup.ps1                      # once: build tools, about 8 GB on disk
 .\build.ps1 -Flash               # builds the firmware and writes it to the dial
 .\start.ps1                      # runs the app from source
-.\package.ps1 -Version 0.3.3     # builds the installer into dist
+.\package.ps1 -Version 0.3.4     # builds the installer into dist
 ```
 
 - Quit Agent Dial from the ring icon's menu before you flash the dial or run `start.ps1`.
@@ -313,7 +313,7 @@ Install [uv](https://docs.astral.sh/uv/), then:
 
 ```sh
 ./start-mac.sh                   # runs the app from source
-./package-mac.sh 0.3.3           # builds dist/Agent Dial.app and a .dmg, with the released firmware
+./package-mac.sh 0.3.4           # builds dist/Agent Dial.app and a .dmg, with the released firmware
 ```
 
 The app isn't notarized, so macOS may ask you to confirm the first launch. Settings are in `~/Library/Application Support/Agent Dial`,
@@ -332,7 +332,7 @@ If the app can't write the firmware, you can do it yourself. This erases everyth
 4. Run this from the folder with the download, using your port and the file's version:
 
    ```powershell
-   py -m esptool --port COM3 --baud 921600 write-flash 0 agent-dial-firmware-0.3.3.bin
+   py -m esptool --port COM3 --baud 921600 write-flash 0 agent-dial-firmware-0.3.4.bin
    ```
 
 ## Go back to Elecrow's firmware
