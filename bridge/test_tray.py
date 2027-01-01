@@ -203,6 +203,23 @@ class _Menu:
         self.items.append(item)
 
 
+def check_windows(app, pages):
+    """The real pystray menu, built as the icon builds it, and that Herdr's window is recognized."""
+    import agent_dial
+    app.agents[0]["name"] = "R&D"
+    items = {i.text: i for i in tray.Tray(app, pages).icon.menu.items}
+    assert callable(items["Open Agent Dial"]), list(items)
+    assert [i.text for i in items["Agent"].submenu.items][0].startswith("R&&D"), "a single & is not shown"
+
+    class Herdr:
+        info = {"name": "herdr-app.exe"}
+    real, agent_dial.psutil.process_iter = agent_dial.psutil.process_iter, lambda _: [Herdr]
+    try:
+        assert agent_dial.HerdrCore.app_open()
+    finally:
+        agent_dial.psutil.process_iter = real
+
+
 def check_path(app, pages):
     """main() adds the usual user folders to PATH, so tools found from Finder are too."""
     import agent_dial
@@ -333,6 +350,9 @@ def main():
         check_login_item(app, PAGES)
         check_codex_refused(app, PAGES)
         print("mac stand-ins ok")
+    elif sys.platform == "win32":
+        check_windows(app, PAGES)
+        print("windows menu ok")
     print("ok")
 
 

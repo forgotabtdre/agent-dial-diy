@@ -297,7 +297,7 @@ class HerdrCore(Source):
 
     @staticmethod
     def app_open():
-        wanted = "herdr app" if IS_MAC else "herdr-app.exe"
+        wanted = "herdr app" if IS_MAC else "herdr-app"
         return any((p.info["name"] or "").lower().removesuffix(".exe") == wanted
                    for p in psutil.process_iter(["name"]))
 

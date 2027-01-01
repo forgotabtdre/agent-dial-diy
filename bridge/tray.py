@@ -267,7 +267,7 @@ else:
     class Tray:
         def __init__(self, app, pages):
             self.app, self.pages = app, pages
-            self.icon = _Icon("agent-dial", picture(""), "Agent Dial", Menu(lambda icon: self.items()))
+            self.icon = _Icon("agent-dial", picture(""), "Agent Dial", Menu(self.items))
 
         def start(self):
             self.icon.run_detached()
