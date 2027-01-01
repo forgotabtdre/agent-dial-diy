@@ -1,5 +1,5 @@
 // Agent Dial: Elecrow CrowPanel 1.46" (ESP32-S3) as a status and voice remote.
-// The dial is a thin client. The PC bridge owns all state and sends JSON lines
+// The dial is a thin client. The app on the computer owns all state and sends JSON lines
 // over USB; the dial draws them and reports knob and touch input.
 #include <Arduino.h>
 #include <Wire.h>
@@ -11,7 +11,7 @@
 #include "secure_link.h"
 #include "usb_port.h"
 
-#define FW_VERSION "agent-dial 5.13"
+#define FW_VERSION "agent-dial 5.14"
 
 // Pins from Elecrow's RotaryScreen_1_46 factory source.
 static constexpr int PIN_LCD_PWR_A = 1, PIN_LCD_PWR_B = 2, PIN_LED_PWR = 17;
@@ -85,8 +85,8 @@ String voice = "idle", text = "", replyPage = "";  // replyPage: "1 of 3"
 int pet = 1;  // 0 off, else its style
 UsbPort usb;
 SecureLink wifi;
-bool overWifi = false;  // which link the PC last used
-enum Page { P_AGENTS, P_VOLUME, P_MIC, P_DIAL, P_LIGHTS, P_PRINT, P_SETTINGS, P_USAGE };  // ids shared with the bridge
+bool overWifi = false;  // which link the computer last used
+enum Page { P_AGENTS, P_VOLUME, P_MIC, P_DIAL, P_LIGHTS, P_PRINT, P_SETTINGS, P_USAGE };  // ids shared with the app
 struct {
   String name, value;
   int index, count, open;  // open: 1 choosing an option, 2 the one in use is showing
@@ -608,7 +608,7 @@ static void drawPage() {
   String big;
   if (page == P_VOLUME) {
     big = String(volume) + "%";
-    caps(speakerMuted ? "PC muted" : "PC volume", 206, speakerMuted ? off : hud::ICE);
+    caps(speakerMuted ? "Sound muted" : "Volume", 206, speakerMuted ? off : hud::ICE);
     controls("Level", speakerMuted ? "Unmute" : "Mute", 272, reminding());
   } else if (page == P_LIGHTS) {
     big = !light.ok ? String("--") : (light.on ? String(light.percent) + "%" : String("Off"));
@@ -635,7 +635,7 @@ void draw() {
   if (!linked()) {
     hud::drawStill();
     hud::write("AGENT DIAL", CX, 160, hud::M, hud::WHITE, 3);
-    hint(everLinked ? "PC disconnected" : "Waiting for PC", 200);
+    hint(everLinked ? "Disconnected" : "Waiting for app", 200);
     return;
   }
 

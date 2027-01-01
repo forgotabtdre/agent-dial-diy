@@ -1,4 +1,4 @@
-"""T3 Code on any machine linked to the T3 Code on this PC, through its own interface for outside programs (MCP).
+"""T3 Code on any machine linked to the T3 Code on this computer, through its own interface for outside programs (MCP).
 
 You approve it once in the browser (OAuth). Agent Dial uses that to read threads, send to them and settle them.
 """
@@ -26,7 +26,7 @@ class SignInNeeded(Exception):
 
 
 def origin():
-    """This PC's own T3 Code. The sign-in is only ever sent there, never over a network."""
+    """This computer's own T3 Code. The sign-in is only ever sent there, never over a network."""
     port = json.loads((t3code.DATA / "server-runtime.json").read_text("utf-8"))["port"]
     return f"http://127.0.0.1:{int(port)}"
 
@@ -158,7 +158,7 @@ class Client:
         return found
 
     def environments(self):
-        """[{environmentId, label, status}] linked to this PC's T3 Code."""
+        """[{environmentId, label, status}] linked to this computer's T3 Code."""
         return self.call("t3_environment_links")["links"]
 
     def threads(self, env):
@@ -203,7 +203,7 @@ class Client:
         return True
 
     def settle(self, env, thread):
-        """`env` is None for this PC's own threads."""
+        """`env` is None for this computer's own threads."""
         self.call("t3_thread_organize", action="settle", threadId=thread, **({"environmentId": env} if env else {}))
 
     def send(self, env, thread, text):

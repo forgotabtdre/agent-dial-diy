@@ -138,22 +138,22 @@ def check_shape(app, pages):
 def check_actions(app, pages):
     """Firing an item's action must reach the app, through the queue the loop reads."""
     def fire(row, index=None):
-        """Pick a row's item, then run what it queues, as the bridge's loop does."""
+        """Pick a row's item, then run what it queues, as the app's loop does."""
         (row[1] if index is None else row[4][index][1])()
         kind, fn = app.q.get_nowait()
         assert kind == "ui", kind
         fn()
 
     top = tops(app, pages)
-    for title in ("Open Agent Dial", "Quit", "Mute PC sound", "Mute microphone"):
+    for title in ("Open Agent Dial", "Quit", "Mute computer sound", "Mute microphone"):
         assert title in top, f"no {title} row"
         assert callable(top[title][1]), f"{title} has no action"
         assert top[title][3] is True, f"{title} should be usable"
-    assert "PC volume" in top, "no PC volume row"
-    assert top["PC volume"][4] is not None, "PC volume has no submenu"
-    fire(top["PC volume"], 0)                # a step away from the current volume
+    assert "Computer volume" in top, "no Computer volume row"
+    assert top["Computer volume"][4] is not None, "Computer volume has no submenu"
+    fire(top["Computer volume"], 0)                # a step away from the current volume
     assert app.audio.jobs[-1][0] == "volume", app.audio.jobs[-1]
-    fire(top["Mute PC sound"])
+    fire(top["Mute computer sound"])
     assert app.audio.jobs[-1] == ("speaker", None), app.audio.jobs
     fire(top["Mute microphone"])
     assert app.audio.jobs[-1] == ("mic", None), app.audio.jobs
@@ -312,7 +312,7 @@ def check_codex_refused(app, pages):
                 direct.codex_connect(Path(folder))
                 raise SystemExit("codex_connect should refuse on the Mac")
             except ValueError as e:
-                assert "Mac" in str(e), str(e)
+                assert "macOS" in str(e), str(e)
             assert list(Path(folder).iterdir()) == [], "something was written"
         finally:
             direct.CODEX = real

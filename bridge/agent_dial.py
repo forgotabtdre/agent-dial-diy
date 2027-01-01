@@ -1,7 +1,7 @@
-"""Agent Dial bridge: agent status and push-to-talk for the USB dial.
+"""Agent Dial: agent status and push-to-talk for the USB dial.
 
-Reads agents from Herdr on this PC and on any SSH host in config.json, and from
-T3 Code on this PC, mirrors them to the dial, and turns a held knob into a transcribed prompt.
+Reads agents from Herdr on this computer and on any SSH host in config.json, and from
+T3 Code on this computer, mirrors them to the dial, and turns a held knob into a transcribed prompt.
 """
 import argparse
 import json
@@ -87,7 +87,7 @@ DEMO_S = 3             # how long each color shows
 TRY_S = 10             # how long the setup guide's microphone test records, unless Done is pressed
 ANSWER_DIAL_S = 15     # a dial is asked every 10 s, so one that is silent for longer has other firmware
 GUIDE = "https://github.com/forgotabtdre/agent-dial-diy#flash-the-firmware-by-hand"
-MAX_AGENTS = 15        # the dial shows 16 entries; one is this PC's window
+MAX_AGENTS = 15        # the dial shows 16 entries; one is this computer's window
 try:
     VERSION = (Path(sys._MEIPASS) / "version.txt").read_text("ascii").strip()       # put there by package.ps1 or package-mac.sh
 except (AttributeError, OSError):
@@ -116,7 +116,7 @@ DEFAULTS = {
     "home_assistant": None,
     "pet": True,                  # the mascot, and which one
     "pet_style": "robot",
-    "sounds": True,               # chimes on the PC
+    "sounds": True,               # chimes on the computer
     "rotation": 180,              # of the dial's picture, clockwise
     "usage_warning": 90,          # warn when a plan limit is this full, in percent; 0 for never
     "quiet_hours": ["22:00", "08:00"],     # no chimes then; null for never quiet
@@ -167,6 +167,7 @@ class Source(threading.Thread):
     """One place agents run, kept current in the background."""
     app = "Herdr"
     enabled = staticmethod(lambda: True)
+    there = staticmethod(lambda: True)      # whether its app is installed
     keys = True            # keys can be pressed there: stop, and approve
     types = False          # prompts are typed into its window, not sent
     thread = None          # for T3 Code: (environment, thread id) of one of its panes
@@ -181,7 +182,7 @@ class Source(threading.Thread):
     def publish(self, agents, everything=None):
         self.states = {a["pane"]: a["status"] for a in everything or agents or []}
         online = agents is not None
-        if online != self.online and (online or self.enabled()):
+        if online != self.online and (online or self.enabled() and self.there()):
             log.info("%s: %s %s", self.host, self.app, "connected" if online else "not reachable")
         changed = online != self.online or (agents or []) != self.agents
         self.agents, self.online = agents or [], online
@@ -217,7 +218,8 @@ class Source(threading.Thread):
 
 class LocalHerdr(Source):
     def __init__(self, on_change):
-        super().__init__("This PC", on_change)
+        super().__init__("This computer", on_change)
+        self.there = self.binary
 
     @staticmethod
     def binary():
@@ -239,13 +241,14 @@ class LocalHerdr(Source):
 
 
 class HerdrCore(Source):
-    """The Herdr desktop app's engine (`hc`) on this PC."""
+    """The Herdr desktop app's engine (`hc`) on this computer."""
     AGENTS = {"pi", "claude", "codex", "gemini", "cursor", "devin", "agy", "cline", "omp", "mastracode",
               "opencode", "copilot", "kimi", "kiro", "droid", "amp", "grok", "hermes", "kilo", "qodercli",
               "qwen", "letta", "maki", "muse"}
 
     def __init__(self, on_change):
-        super().__init__("This PC", on_change)
+        super().__init__("This computer", on_change)
+        self.there = self.binary
         self.topics = {}       # terminal -> (what it was doing when asked, when, its topic)
 
     def add_topics(self, exe, agents):
@@ -358,13 +361,14 @@ class RemoteHerdr(Source):
 
 
 class T3Code(Source):
-    """T3 Code on this PC, or on a remote. One "agent" is one open thread."""
+    """T3 Code on this computer, or on a remote. One "agent" is one open thread."""
     app = "T3 Code"
     keys = False           # `t3` can neither stop a thread nor answer an approval
 
     def __init__(self, on_change, machine=None):
         super().__init__(f"T3 Code {machine}" if machine else "T3 Code", on_change)
         self.machine = machine
+        self.there = (lambda: True) if machine else t3code.installed
         if machine:
             self.label = f"T3 Code - {machine}"
         self.at = t3code.There(SSH + [machine], REMOTE_PATH, NO_WINDOW) if machine else t3code.HERE
@@ -402,7 +406,7 @@ class T3Code(Source):
         return t3code.was_answer(t3code.send(pane, option[1], NO_WINDOW, self.at))
 
     def call(self, verb, pane, text=None):
-        if verb == "focus":      # `t3` can open a project on this PC, not one thread
+        if verb == "focus":      # `t3` can open a project on this computer, not one thread
             if self.machine:
                 return subprocess.CompletedProcess([], f"Open it in T3 Code: it runs on {self.machine}")
             root = next(a["root"] for a in self.agents if a["pane"] == pane)
@@ -411,7 +415,7 @@ class T3Code(Source):
 
 
 class T3Links(Source):
-    """Threads in every environment linked to this PC's T3 Code, wherever it runs."""
+    """Threads in every environment linked to this computer's T3 Code, wherever it runs."""
     app = "T3 Code"
     keys = False
 
@@ -475,7 +479,7 @@ class T3Links(Source):
 
     def call(self, verb, pane, text=None):
         if verb == "focus":
-            return subprocess.CompletedProcess([], "Open it in T3 Code: it runs on another machine")
+            return subprocess.CompletedProcess([], "Open it in T3 Code: it runs on another computer")
         try:
             self.client.send(*pane.split("|", 1), text)
         except Exception as e:
@@ -509,7 +513,7 @@ class Direct(Source):
             return False
         return direct.bring_forward(pid) if not IS_MAC else plat_mac.bring_forward(pid)
 
-    def question(self, pane):            # not readable from here, so show it on the PC
+    def question(self, pane):            # not readable from here, so show it on the computer
         self.forward(pane)
         return None
 
@@ -530,6 +534,7 @@ class Direct(Source):
 
 class ClaudeCode(Direct):
     app = "Claude Code"
+    there = staticmethod(direct.claude_program)
 
     def watch(self):
         seen, asked = None, 0
@@ -547,6 +552,7 @@ class ClaudeCode(Direct):
 
 class Codex(Direct):
     app = "Codex"
+    there = staticmethod(lambda: direct.CODEX.is_dir())
 
     def watch(self):
         sessions, on, checked = direct.CodexSessions(DATA / "codex"), False, 0
@@ -768,7 +774,7 @@ class Hooks:
     def agents_app(self, kind):
         """Whether an app's agents are shown, and where it is running."""
         found = [s for s in self.app.sources if s.app == kind]
-        up = {getattr(s, "machine", None) or (s.host if kind == "Herdr" else "This PC")
+        up = {getattr(s, "machine", None) or (s.host if kind == "Herdr" else "This computer")
               for s in found if s.online and s is not self.app.t3_links}
         up |= {l["label"] for l in self.app.t3_links.links if l["status"] == "reachable"
                and self.app.t3_links.online} if kind == "T3 Code" else set()
@@ -776,16 +782,16 @@ class Hooks:
         if not self.app.cfg[settings.APPS[kind]]:
             return {"shown": False, "there": there, "state": "", "text": "Hidden from the dial"}
         if up:
-            return {"shown": True, "there": there, "state": "on", "text": "Connected on " + ", ".join(sorted(up, key=lambda h: (h != "This PC", h)))
-                    .replace("This PC", "this PC")}
-        return {"shown": True, "there": there, "state": "off" if there else "", "text": "Installed, but not running" if there else "Not found on this PC"}
+            return {"shown": True, "there": there, "state": "on", "text": "Connected on " + ", ".join(sorted(up, key=lambda h: (h != "This computer", h)))
+                    .replace("This computer", "this computer")}
+        return {"shown": True, "there": there, "state": "off" if there else "", "text": "Installed, but not running" if there else "Not found on this computer"}
 
     def own_app(self, kind):
         """Claude Code and Codex outside Herdr and T3 Code."""
-        source = next((s for s in self.app.sources if s.app == kind), None)
-        shown = self.app.cfg[settings.APPS[kind]]
-        if source is None:
-            state, text = "", "Not found on this PC"
+        source = next(s for s in self.app.sources if s.app == kind)
+        there, shown = bool(source.there()), self.app.cfg[settings.APPS[kind]]
+        if not there:
+            state, text = "", "Not found on this computer"
         elif not shown:
             state, text = "", "Hidden from the dial"
         elif kind == "Codex" and not direct.codex_connected():
@@ -795,7 +801,7 @@ class Hooks:
         else:
             n = len(source.agents)
             state, text = "on", f"{n} session{'' if n == 1 else 's'} in its own app or a terminal" if n else "No open sessions"
-        return {"shown": shown, "there": source is not None, "state": state, "text": text}
+        return {"shown": shown, "there": there, "state": state, "text": text}
 
     def machine(self, host):
         mine = [s for s in self.app.sources if host in (s.host, getattr(s, "machine", None))]
@@ -812,7 +818,7 @@ class Hooks:
         links, over_ssh = self.app.t3_links.links, self.app.t3_links.covered()
         return ", ".join(l["label"] + (" (read over SSH)" if l["environmentId"] in over_ssh else
                                        "" if l["status"] == "reachable" else " (not reachable)")
-                         for l in links) or "No other machine is linked yet"
+                         for l in links) or "No other computer is linked yet"
 
     # -- settings
     def change(self, key, text):
@@ -974,9 +980,9 @@ class Hooks:
     def add_machine(self, host):
         hosts, _ = connections.check(host, {"url": ""})
         if len(hosts) != 1:
-            raise ValueError("Enter one machine in the form name@machine.")
+            raise ValueError("Enter one computer in the form name@computer.")
         if hosts[0] in self.app.cfg["remotes"]:
-            raise ValueError("That machine is already added.")
+            raise ValueError("That computer is already added.")
         self.check_host(hosts[0])
         return self._restart(remotes=self.app.cfg["remotes"] + hosts)
 
@@ -1003,7 +1009,7 @@ class Hooks:
         r = t3code.command(["environment", "link", "--access", access, "--from", "-"], f"{url} {code}\n", 60, NO_WINDOW)
         if r.returncode:
             said = " ".join((r.stderr or r.stdout).decode("utf-8", "replace").replace(code, "...").split())
-            raise RuntimeError("T3 Code couldn't link the machine: " + said[:200])
+            raise RuntimeError("T3 Code couldn't link the computer: " + said[:200])
         self.app.t3_links.linked_at = 0
         log.info("T3 Code: linked another machine")
         return "Linked." if self.app.t3.signed_in else "Linked. Now press Connect to show it on the dial."
@@ -1067,9 +1073,9 @@ class Hooks:
             ("Speech model", f"{report.safe(cfg['whisper_model'])}, {'ready' if app.voice.model else 'failed' if app.voice.failed else 'loading'}"),
             ("Microphone", "chosen by name" if cfg["microphone"] else "system default"),
             *((name, f"{'shown' if cfg[key] else 'hidden'}, " + (", ".join(
-                f"{'online' if s.online else 'offline'} with {len(s.agents)}" for s in app.sources if s.app == name) or "not found"))
+                f"{'online' if s.online else 'offline'} with {len(s.agents)}" for s in app.sources if s.app == name and s.there()) or "not found"))
               for name, key in settings.APPS.items()),
-            ("Other machines", len(cfg["remotes"])),
+            ("Other computers", len(cfg["remotes"])),
             ("Home Assistant", "not set up" if not home else "connected" if home.online else "not connected"),
             ("Changed settings", ", ".join(f"{k}={report.safe(cfg[k])}" for k, v in DEFAULTS.items()
                                            if cfg[k] != v and k not in ("remotes", "home_assistant", "quick_prompts", "dial_serial")) or "none"),
@@ -1106,18 +1112,18 @@ class App:
         self.cfg, self.voice = cfg, Voice(cfg)
         self.q = queue.Queue()
         poke = lambda: self.q.put(("refresh", None))
-        local = [c(poke) for c in (HerdrCore, LocalHerdr) if c.binary()]
-        t3 = [T3Code(poke)] if t3code.installed() else []
+        local = [HerdrCore(poke), LocalHerdr(poke)]
+        t3 = [T3Code(poke)]
         far = [RemoteHerdr(h, poke) for h in cfg["remotes"]]
         for source in local + far:
             source.enabled = lambda: self.cfg["local_herdr"]
         away = [T3Code(poke, h) for h in cfg["remotes"]]
         for source in t3 + away:
             source.enabled = lambda: self.cfg["t3_code"]
-        own = [c(poke) for c, there in ((ClaudeCode, direct.claude_program()), (Codex, direct.CODEX.is_dir())) if there]
+        own = [ClaudeCode(poke), Codex(poke)]
         for source, key in zip(own, [settings.APPS[s.app] for s in own]):
             source.enabled = lambda key=key: self.cfg[key]
-        self.installed = [s.app for s in local + t3 + own]
+        self.own_apps = local + t3 + own       # on this computer; they never depend on the others
         self.vault = Vault(DATA / "secrets.json")
         self.t3 = t3link.Client(self.vault)
         self.t3_links = T3Links(poke, self.t3, lambda: {s.at.env for s in away if s.online})
@@ -1129,7 +1135,7 @@ class App:
         self.target = None
         self.link = None
         self.saved = json.loads(STATE_FILE.read_text("utf-8")) if STATE_FILE.exists() else {}
-        # (host, pane) of the selection; None is this PC's window
+        # (host, pane) of the selection; None is this computer's window
         self.key = tuple(self.saved.get("selected") or ()) or None
         self.pressing = None       # the prompt or question a press began on
         self.slip, self.slip_at = 0, 0
@@ -1201,6 +1207,11 @@ class App:
         elif key == "whisper_model":
             self.voice.model = None        # the big one is a long download
             threading.Thread(target=self.voice.load, daemon=True).start()
+
+    @property
+    def installed(self):
+        """The apps on this computer, looked up each time: one installed later is found without a restart."""
+        return [s.app for s in self.own_apps if s.there()]
 
     def dial_state(self):
         """"ready", "waiting" for its first answer, "firmware" when it gives none, "flashing", or "" with no dial."""
@@ -1330,7 +1341,7 @@ class App:
     def frame(self):
         status, until = self.demo
         if time.time() < until:
-            return self.real_frame() | {"a": [["Example", "This PC", status, 0, ""]], "sel": 0, "v": "idle", "txt": "", "pg": AGENTS,
+            return self.real_frame() | {"a": [["Example", "This computer", status, 0, ""]], "sel": 0, "v": "idle", "txt": "", "pg": AGENTS,
                                         "di": 0, "dark": False, "dim": False}
         if self.lesson:
             return self.real_frame() | self.lesson.frame(time.time())
@@ -1341,7 +1352,7 @@ class App:
         pages = self.pages()
         if self.page not in pages:
             self.page = AGENTS
-        return {"a": [[ascii_text(a["name"])[:60], ascii_text(a.get("where") or (s.label if s else "This PC"))[:32], a["status"],
+        return {"a": [[ascii_text(a["name"])[:60], ascii_text(a.get("where") or (s.label if s else "This computer"))[:32], a["status"],
                        int(self.key_of((s, a)) in self.auto), self.info(s, a)]
                       for s, a in es],
                 "pet": settings.STYLES.index(self.cfg["pet_style"]) + 1 if self.cfg["pet"] else 0, "sel": self.index(es), "v": self.state, "txt": ascii_text(self.text)[:400],
@@ -1809,7 +1820,7 @@ class App:
                 self.send()
         elif kind == "question":
             if value is None:
-                self.set("error", "Can't read the question. Answer it on the PC", 4)
+                self.set("error", "Can't read the question. Answer it on the computer", 4)
                 return
             # Start on Cancel, so a stray second press approves nothing.
             self.question, self.choice = value, len(value.options)
@@ -2048,7 +2059,7 @@ class App:
 
 
 def pair_wifi():
-    """Ask for the network here, hand it to the running bridge, store it only on the dial."""
+    """Ask for the network here, hand it to the running app, store it only on the dial."""
     saved = json.loads(STATE_FILE.read_text("utf-8")) if STATE_FILE.exists() else {}
     if not saved.get("key"):
         sys.exit("Start Agent Dial first, with the dial connected by USB.")
@@ -2159,16 +2170,16 @@ def tell_running(message):
 
 
 def watch_leaving(app, stop):
-    """Close everything once the bridge's loop has ended, then leave AppKit's loop.
+    """Close everything once the app's loop has ended, then leave AppKit's loop.
 
     Quit, Restart and Ctrl+C only set app.leaving, and AppKit runs the main thread, so this is
-    what turns that into the app actually stopping. It also fires if the bridge dies on an error.
+    what turns that into the app actually stopping. It also fires if the app dies on an error.
     `stop` is the cleanup that used to follow app.run(); it runs here, and ending the process
     lets go of the one-copy lock, which is how `--quit` knows it worked."""
     while not app.leaving:
         time.sleep(0.1)
         if not app.running and not app.leaving:      # not over a restart
-            app.leave()         # the bridge's loop ended by itself: treat it as a quit
+            app.leave()         # the app's loop ended by itself: treat it as a quit
     while app.flashing:         # stopping halfway would leave the dial without firmware
         time.sleep(0.1)
     try:
@@ -2246,7 +2257,7 @@ def main():
     if not args.check and not only_copy(15 if args.wait else 0):
         tell_running({"menu": True})
         if sys.stderr:
-            print("Agent Dial is already running; see its icon by the clock.", file=sys.stderr)
+            print(f"Agent Dial is already running; see its ring icon in the {'menu bar' if IS_MAC else 'system tray'}.", file=sys.stderr)
         return
     DATA.mkdir(parents=True, exist_ok=True)
     report.KNOWN.update(DEFAULTS, connections.ACTIONS)
@@ -2296,8 +2307,8 @@ def main():
         threading.Timer(2, app.connect).start()
 
     if IS_MAC:
-        # AppKit must have the main thread: with the bridge's loop there, the icon never draws
-        # and no click ever arrives. So the bridge runs on its own thread and AppKit here.
+        # AppKit must have the main thread: with the app's loop there, the icon never draws
+        # and no click ever arrives. So the app runs on its own thread and AppKit here.
         signal.signal(signal.SIGINT, lambda *_: app.leave())
         def bridge():
             try:

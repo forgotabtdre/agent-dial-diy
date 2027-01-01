@@ -1,4 +1,4 @@
-"""Secrets kept on this PC, encrypted by Windows so that only this Windows account can read them."""
+"""Secrets kept on this computer, encrypted by Windows so that only this Windows account can read them."""
 import base64
 import ctypes
 import json

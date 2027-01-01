@@ -1,7 +1,8 @@
-"""Tray icon and menu. Everything it does is handed to the bridge's own loop.
+"""Tray icon and menu. Everything it does is handed to the app's own loop.
 
 On macOS this is the menu bar icon: the same menu, built with NSStatusItem."""
 import sys
+import queue
 import threading
 
 IS_MAC = sys.platform == "darwin"
@@ -22,7 +23,7 @@ def picture(status, size=64):
 
 
 def sure(name):
-    """Ask on this PC before an agent may act unasked. No is the default."""
+    """Ask on this computer before an agent may act unasked. No is the default."""
     text = (f"Let {name} run commands and edit files without asking?\n\n"
             "Risky requests still come to you. It ends when Agent Dial restarts.")
     if IS_MAC:
@@ -31,6 +32,16 @@ def sure(name):
     import ctypes
     # Yes and No, a warning sign, No chosen, in front of other windows
     return ctypes.windll.user32.MessageBoxW(None, text, "Auto-approve", 0x4 | 0x30 | 0x100 | 0x10000 | 0x40000) == 6
+
+
+def soon(fn, wait=1):
+    """fn's answer, or None if it takes longer: another computer that hangs must not hold up the menu."""
+    got = queue.Queue()
+    threading.Thread(target=lambda: got.put(fn()), daemon=True).start()
+    try:
+        return got.get(timeout=wait)
+    except queue.Empty:
+        return None
 
 
 def menu(app, pages):
@@ -64,7 +75,7 @@ def menu(app, pages):
         out.append(("Send quick prompt", None, False, True,
                     [(p[:60], do(aim(lambda p=p: app.quick(p))), False, True, None)
                      for p in app.cfg["quick_prompts"]]))
-    now = here[0].model(here[1]["pane"]) if here[0] else None
+    now = soon(lambda: here[0].model(here[1]["pane"])) if here[0] else None
     for text, at, choices in app.model_choices(here, now):
         out.append((text, None, False, True,
                     [(c, do(aim(fn)), i == at, True, None) for i, (c, fn) in enumerate(choices)]))
@@ -93,11 +104,11 @@ def menu(app, pages):
                     [(f"{v}%", do(lambda v=v: app.home.set(v)), v == level_now, True, None)
                      for v in sorted({10, 25, 50, 75, 100, level_now} - {0})]))
     steps = range(0, 101, 10)
-    out.append(("PC volume", None, False, True,
+    out.append(("Computer volume", None, False, True,
                 [(f"{v}%", do(lambda v=v: app.audio.turn(v - app.audio.volume)), v == app.audio.volume, True, None)
                  for v in sorted({*steps, app.audio.volume})]))
     # The last rows carry their action directly, so the shape is spelled out, not spliced.
-    out.append(("Mute PC sound", do(app.audio.toggle_speaker), app.audio.muted, True, None))
+    out.append(("Mute computer sound", do(app.audio.toggle_speaker), app.audio.muted, True, None))
     out.append(("Mute microphone", do(app.audio.toggle_mic), app.audio.mic_muted, True, None))
     out.append((None, None, False, False, None))                     # a separator
     out.append(("Quit", do(app.leave), False, True, None))
@@ -189,7 +200,7 @@ if IS_MAC:
 
         def start(self):
             NSApp.setActivationPolicy_(1)        # accessory: no Dock icon, menu bar only
-            # refresh() runs on the bridge's thread; AppKit draws the icon from a timer on its own.
+            # refresh() runs on the app's thread; AppKit draws the icon from a timer on its own.
             self._timer = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
                 0.2, self, "iconTimer:", None, True)
             # A one-shot check whether the icon got a place in the menu bar (on AppKit's thread).
@@ -211,7 +222,7 @@ if IS_MAC:
             """Nothing: the icon goes with the process. This runs off AppKit's thread, where touching it crashes."""
 
         def refresh(self):
-            """Called often from the bridge's loop; touches the icon only on a change."""
+            """Called often from the app's loop; touches the icon only on a change."""
             now = (self.app.link.kind if self.app.link else "",
                    tuple(a["status"] for _, a in self.app.entries()[:-1]))
             if getattr(self, "_shown", None) == now:
@@ -265,7 +276,7 @@ else:
             self.icon.stop()
 
         def refresh(self):
-            """Called often from the bridge's loop; touches the icon only on a change."""
+            """Called often from the app's loop; touches the icon only on a change."""
             now = (self.app.link.kind if self.app.link else "",
                    tuple(a["status"] for _, a in self.app.entries()[:-1]))
             if getattr(self, "_shown", None) != now:

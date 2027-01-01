@@ -44,7 +44,7 @@ if IS_MAC:
         return _launchd()
 
     def start_with_windows(on):
-        """A launchd agent that runs the bridge at login. The plist is all that is written;
+        """A launchd agent that runs the app at login. The plist is all that is written;
         launchctl is left alone, so nothing changes until the next login."""
         if on:
             LAUNCH_AGENTS.mkdir(parents=True, exist_ok=True)
@@ -111,7 +111,7 @@ def listing(app):
                                                     *((f"{a} only", tuple(b == a for b in APPS)) for a in here))))
     if "T3 Code" in app.installed:
         out.insert(3, ("usage_warning", "Usage warning", (("Off", 0), ("At 75%", 75), ("At 90%", 90), ("At 95%", 95))))
-    out.append(("start_with_windows", "Start with Windows" if not IS_MAC else "Start at login", ON_OFF))
+    out.append(("start_with_windows", "Start when you sign in", ON_OFF))
     return [(key, label, with_current(key, choices, app.setting(key))) for key, label, choices in out]
 
 

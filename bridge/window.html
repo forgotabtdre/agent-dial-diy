@@ -239,9 +239,9 @@ function opens(name, title, small, controls, body) {
 
 // -- settings: how each one is drawn follows from its choices
 const ABOUT = {
-  chimes: 'Chimes on this PC when an agent finishes or needs you',
+  chimes: 'Chimes on this computer when an agent finishes or needs you',
   usage_warning: 'When a plan limit is nearly used up', confirm_before_send: 'Show what you said before sending it',
-  whisper_model: 'Speech is turned into text on this PC', home_after_s: 'When a page is left untouched',
+  whisper_model: 'Speech is turned into text on this computer', home_after_s: 'When a page is left untouched',
   rotation: 'Rotates the picture to suit your stand', mascot: 'Acts out what the chosen agent is doing',
   lights_off: 'Dims the screen and turns the small lights off', sleep_after_absent_s: 'Uses the presence sensor', start_with_windows: ''
 };
@@ -305,34 +305,34 @@ function agentRows(pre) {
     links.textContent = t.on ? 'Connected: ' + t.text : ''; links.hidden = !t.on; });
   const url = field('Address', {placeholder: 'http://...'}), pair = field('Pairing code', {type: 'password'});
   const access = field('Agents may', h('select', null, [['Read only', 'read-only'], ['Ask before acting', 'approval-required'], ['Edit files freely', 'auto-accept-edits'], ['Auto', 'auto'], ['Full access', 'full-access']].map(([t, v]) => h('option', {value: v}, t))));
-  const add = doer('Link machine', addSaid, 'Linking...', async () => { const c = pair.box.value; pair.box.value = ''; return call('t3_add', {url: url.box.value, code: c, access: access.box.value}); });
+  const add = doer('Link computer', addSaid, 'Linking...', async () => { const c = pair.box.value; pair.box.value = ''; return call('t3_add', {url: url.box.value, code: c, access: access.box.value}); });
   // Codex
   const codexSaid = said(), codexOn = doer('Connect', codexSaid, 'Adding...', () => call('codex_connect'), true);
   const codexOff = h('button', {className: 'btn', type: 'button', onclick: () => { codexSaid.textContent = ''; act('codex_disconnect'); }}, 'Disconnect');
   live(s => s.codex, on => { codexOn.hidden = on; codexOff.hidden = !on; });
   return h('div', {className: 'card'},
-      app('herdr', 'Herdr', 'terminal', [h('h3', null, 'On this PC'), h('p', null, 'No setup needed. Install Herdr and start your agents in it, then restart Agent Dial.'),
-        h('h3', null, 'On other machines'), h('p', {style: 'margin:0'}, 'Install Herdr there, then add the machine below. Its agents show while they are working or need you.')]),
-      app('t3', 'T3 Code', 'chat', [h('h3', null, 'On this PC'), h('p', null, 'No setup needed. Open T3 Code once and its threads appear.'),
-        h('h3', null, 'Mark done, and linked machines'), h('p', null, 'Approve Agent Dial in the browser. The dial can then settle threads, and threads from every machine linked to T3 Code show too. It may read threads, send to them and settle them.'),
+      app('herdr', 'Herdr', 'terminal', [h('h3', null, 'On this computer'), h('p', null, 'No setup needed. Install Herdr and start your agents in it.'),
+        h('h3', null, 'On other computers'), h('p', {style: 'margin:0'}, 'Install Herdr there, then add the computer below. Its agents show while they are working or need you.')]),
+      app('t3', 'T3 Code', 'chat', [h('h3', null, 'On this computer'), h('p', null, 'No setup needed. Open T3 Code once and its threads appear.'),
+        h('h3', null, 'Mark done, and linked computers'), h('p', null, 'Approve Agent Dial in the browser. The dial can then settle threads, and threads from every computer linked to T3 Code show too. It may read threads, send to them and settle them.'),
         links, h('div', {className: 'act'}, connect, linkSaid),
-        h('h3', null, 'Link another machine'), steps(['On that machine, run ', code('t3 pair'), '.'], 'Enter the address and code it shows, within five minutes.'),
+        h('h3', null, 'Link another computer'), steps(['On that computer, run ', code('t3 pair'), '.'], 'Enter the address and code it shows, within five minutes.'),
         h('div', {className: 'form'}, url.parts, pair.parts, access.parts),
-        h('p', null, 'This is a T3 Code link, so your agents on this PC can use it too. Sending from the dial needs at least the access the thread itself has.'), h('div', {className: 'act'}, add, addSaid)]),
-      app('claude', 'Claude Code', 'spark', [h('h3', null, 'On this PC'), h('p', null, 'No setup needed. Sessions in the Claude desktop app or a terminal appear while they are open.'),
+        h('p', null, 'This is a T3 Code link, so your agents on this computer can use it too. Sending from the dial needs at least the access the thread itself has.'), h('div', {className: 'act'}, add, addSaid)]),
+      app('claude', 'Claude Code', 'spark', [h('h3', null, 'On this computer'), h('p', null, 'No setup needed. Sessions in the Claude desktop app or a terminal appear while they are open.'),
         h('h3', null, 'What the dial can do'), h('p', {style: 'margin:0'}, 'Show its status and last reply, and bring its window forward. What you say is typed into that window for you to send, so check that the right chat is open.')]),
-      app('codex', 'Codex', 'braces', [h('h3', null, 'On this PC'), steps('Press Connect. It adds a few hooks to Codex\u2019s settings and leaves the rest alone.',
+      app('codex', 'Codex', 'braces', [h('h3', null, 'On this computer'), steps('Press Connect. It adds a few hooks to Codex\u2019s settings and leaves the rest alone.',
           ['In the Codex app, open Settings, then Hooks, and trust them. In a terminal, use ', code('/hooks'), '.'], 'Start a new session. It appears on the dial from its first prompt.'),
         h('div', {className: 'act'}, codexOn, codexOff, codexSaid),
         h('h3', null, 'What the dial can do'), h('p', {style: 'margin:0'}, 'The same as for Claude Code: status, last reply, and typing into its window.')]));
 }
 
 function machineCard() {
-  const machines = h('div', {className: 'card'}), host = h('input', {className: 'text', placeholder: 'name@machine', 'aria-label': 'Machine', autocomplete: 'off', spellcheck: false}), hostSaid = said();
-  const more = opens('plus', 'Add a machine', 'Over SSH, using your own key', [], [
+  const machines = h('div', {className: 'card'}), host = h('input', {className: 'text', placeholder: 'name@computer', 'aria-label': 'Computer', autocomplete: 'off', spellcheck: false}), hostSaid = said();
+  const more = opens('plus', 'Add a computer', 'Optional. Another computer, server or VM, over SSH with your own key', [], [
     steps(['If you have no key yet, run ', code('ssh-keygen -t ed25519'), ' in a terminal.'],
-      ['Add the contents of ', code('.ssh\\id_ed25519.pub'), ' to ', code('.ssh/authorized_keys'), ' on the machine.'],
-      ['Connect once with ', code('ssh name@machine'), ' and accept its fingerprint.'], 'Enter the same name@machine here.'),
+      ['Add the contents of ', code(MAC ? '~/.ssh/id_ed25519.pub' : '.ssh\\id_ed25519.pub'), ' to ', code('.ssh/authorized_keys'), ' on that computer.'],
+      ['Connect once with ', code('ssh name@computer'), ' and accept its fingerprint.'], 'Enter the same name@computer here.'),
     h('div', {className: 'act', style: 'flex-wrap:nowrap'}, host, doer('Check and add', hostSaid, 'Checking...', () => call('add_machine', {host: host.value}), true)), h('p', {style: 'margin:8px 0 0'}, hostSaid)]);
   live(s => s.machines, list => machines.replaceChildren(...list.map(m => row('server', m.host, h('small', null, status(m.state, m.text)),
     h('button', {className: 'btn quiet', type: 'button', 'aria-label': 'Remove ' + m.host, onclick: () => act('remove_machine', {host: m.host})}, 'Remove'))), ...more.parts));
@@ -343,7 +343,7 @@ function homeCard() {
   const small = h('small'), haSaid = said(), addr = field('Address', {placeholder: 'http://192.168.1.5:8123'}), token = field('Token', {type: 'password'});
   const light = field('Light', h('select')), printer = field('Printer', h('select'));
   const op = h('input', {type: 'checkbox', onchange: () => opForm.hidden = !op.checked});
-  const opHost = field('SSH machine', {placeholder: 'Empty for this PC'}), opVault = field('Vault', {}), opItem = field('Item', {});
+  const opHost = field('SSH computer', {placeholder: 'Empty for this computer'}), opVault = field('Vault', {}), opItem = field('Item', {});
   const opForm = h('div', {className: 'form', hidden: true}, opVault.parts, opItem.parts, opHost.parts);
   const cfg = () => ({url: addr.box.value, light: light.box.value, printer: printer.box.value, token_host: op.checked ? opHost.box.value : '', token_vault: op.checked ? opVault.box.value : '', token_item: op.checked ? opItem.box.value : ''});
   const fill = (box, list, now) => { const all = [['', 'None'], ...list]; if (now && !all.some(x => x[0] === now)) all.push([now, now]);
@@ -361,7 +361,7 @@ function homeCard() {
     steps('In Home Assistant, open your profile, then Security.', 'Under Long-lived access tokens, create one named Agent Dial and copy it.', 'Enter it here, press Test, then choose a light and printer.'),
     h('div', {className: 'form'}, addr.parts, token.parts, light.parts, printer.parts),
     h('label', {className: 'check'}, op, 'Read the token with the 1Password CLI instead'), opForm,
-    h('p', {style: 'margin-top:12px'}, `A token entered here is encrypted with your ${MAC ? 'login keychain' : 'Windows account'} and stays on this PC.`),
+    h('p', {style: 'margin-top:12px'}, `A token entered here is encrypted with your ${MAC ? 'login keychain' : 'Windows account'} and stays on this computer.`),
     h('div', {className: 'act'}, save, test, off, haSaid)]).parts;
   return h('div', {className: 'card'}, home);
 }
@@ -369,14 +369,14 @@ function homeCard() {
 function apps() {
   return [h('h1', null, 'Apps'), h('p', null, 'Choose whose agents show on the dial, and where they run.'), agentRows(''),
     h('p', {className: 'note'}, 'Sessions inside Herdr or T3 Code are listed there, never twice. Any other agent appears through Herdr.'),
-    h('h2', null, 'Other machines'), machineCard(), h('h2', null, 'Smart home'), homeCard()];
+    h('h2', null, 'Other computers'), machineCard(), h('h2', null, 'Smart home'), homeCard()];
 }
 
 function wifiCard() {
   const net = field('Network', {}), pass = field('Password', {type: 'password'}), wifiSaid = said();
   const send = (name, busy) => async () => { const p = pass.box.value; pass.box.value = ''; return call('wifi', {name, password: p}); };
   const wifi = opens('wifi', 'Wi-Fi', 'Use the dial without its cable', [], [
-    steps('Keep the dial connected by USB.', 'Enter a 2.4 GHz network. This PC must be on the same network.', 'Press Send to dial, then unplug USB. The Dial page shows Connected over Wi-Fi.'),
+    steps('Keep the dial connected by USB.', 'Enter a 2.4 GHz network. This computer must be on the same network.', 'Press Send to dial, then unplug USB. The Dial page shows Connected over Wi-Fi.'),
     h('div', {className: 'form'}, net.parts, pass.parts),
     h('div', {className: 'act'}, doer('Send to dial', wifiSaid, 'Sending...', () => { if (!net.box.value.trim()) throw new Error('Enter the network name.'); return send(net.box.value)(); }, true),
       doer('Forget Wi-Fi', wifiSaid, 'Sending...', () => send('')()), wifiSaid)]).parts;
@@ -495,14 +495,14 @@ function setupDial() {
     row(null, 'Rotation', 'Put the dial in its stand, then choose the rotation that makes the text upright.', way)));
   live(s => s.settings.find(x => x.key === 'rotation'), r => { if (r) way.replaceChildren(control(r, 'setup-')); }, true);
   live(s => s.dial, d => turned.hidden = d !== 'ready');
-  return ['Connect your dial', 'Connect the dial to this PC by USB. You can switch to Wi-Fi later.', h('div', {className: 'card'}, now, help), turned];
+  return ['Connect your dial', 'Connect the dial to this computer by USB. You can switch to Wi-Fi later.', h('div', {className: 'card'}, now, help), turned];
 }
 
 function setupAgents() {
   const names = {claude: 'Claude Code', codex: 'Codex', t3: 'T3 Code', herdr: 'Herdr'}, found = h('b'), next = h('small'), list = h('ol');
   live(s => [s.apps, s.codex, s.agents], ([a, codex, n]) => {
     const here = Object.keys(names).filter(k => a[k].there), count = Object.values(n).reduce((x, y) => x + y, 0);
-    found.textContent = here.length ? 'Found on this PC: ' + here.map(k => names[k]).join(', ') : 'No supported apps found on this PC';
+    found.textContent = here.length ? 'Found on this computer: ' + here.map(k => names[k]).join(', ') : 'No supported apps found on this computer';
     next.textContent = count ? `${count} agent${count === 1 ? ' is' : 's are'} showing on the dial.` : here.length ? 'No active agents. Start a session to see it here.' : 'Install at least one of the apps below.';
     const todo = [];
     if (!here.length) todo.push('Install Claude Code, Codex, T3 Code or Herdr, and open it once.', 'Press Scan again.');
@@ -512,7 +512,7 @@ function setupAgents() {
     if (a.herdr.there) todo.push('Herdr: no setup needed. Start your agents in it.');
     list.replaceChildren(...todo.map(t => h('li', null, h('span', null, t))));
   });
-  return ['Choose your agents', 'Agent Dial looks for these apps on this PC. Turn off any you don\u2019t want on the dial.',
+  return ['Choose your agents', 'Agent Dial looks for these apps on this computer. Turn off any you don\u2019t want on the dial.',
     h('div', {className: 'card'}, row('apps', null, h('div', null, found, next), h('button', {className: 'btn', type: 'button', onclick: () => act('restart')}, 'Scan again')), h('div', {className: 'pad'}, list)),
     h('h2', null, 'Apps'), agentRows('setup-')];
 }
@@ -535,8 +535,8 @@ function setupVoice() {
   live(s => s.voice, v => {
     model.replaceChildren(...status({ready: 'on', failed: 'off'}[v] || '', {ready: 'Ready', failed: 'Download failed. Check your internet connection.'}[v] || 'Loading. The first time, this downloads about 500 MB.'));
     go.disabled = v !== 'ready'; again.hidden = v !== 'failed'; });
-  return ['Set up your voice', 'You hold the knob and talk to send a prompt. Speech is turned into text on this PC, and recordings are never saved.',
-    h('div', {className: 'card'}, row(null, 'Speech model', model, again), row('voice', 'Microphone', 'Uses this PC\u2019s microphone. The dial doesn\u2019t have one.', mic),
+  return ['Set up your voice', 'You hold the knob and talk to send a prompt. Speech is turned into text on this computer, and recordings are never saved.',
+    h('div', {className: 'card'}, row(null, 'Speech model', model, again), row('voice', 'Microphone', 'Uses this computer\u2019s microphone. The dial doesn\u2019t have one.', mic),
       row(null, 'Microphone test', ok, go), heard),
     h('p', {className: 'note'}, 'Press Done when you\u2019ve finished talking. Nothing is sent to an agent. A muted microphone is unmuted during the test, then muted again.')];
 }
@@ -544,7 +544,7 @@ function setupVoice() {
 function setupExtras() {
   return ['Add extras', 'These are all optional, and you can set them up later in the app.',
     h('h2', null, 'Control a light and follow a 3D print'), homeCard(), h('h2', null, 'Use the dial without its cable'), wifiCard(),
-    h('h2', null, 'Show agents that run on other machines'), machineCard()];
+    h('h2', null, 'Show agents that run on other computers'), machineCard()];
 }
 
 const TRY = [['turn', 'Turn the knob', 'This chooses an agent.'], ['press', 'Press the knob', 'This reads the agent\u2019s last reply, or opens its question.'],
@@ -593,8 +593,8 @@ function setupUse() {
   card.prepend(top);
   return ['Try the dial', 'The dial walks you through each action and shows you an example.', card, h('div', {className: 'act', style: 'margin-top:12px'}, again),
     h('h2', null, 'What the light ring means'), h('div', {className: 'card'}, ring), h('div', {className: 'act', style: 'margin-top:12px'}, play, shown),
-    h('h2', null, 'Later'), h('div', {className: 'card'}, row(null, MAC ? 'Start at login' : 'Start with Windows', MAC ? 'Agent Dial keeps running in the menu bar' : 'Agent Dial keeps running by the clock', start),
-      row(null, 'Open this app again', MAC ? 'From Applications, or the ring icon in the menu bar' : 'From the Start menu, or the ring icon by the clock'))];
+    h('h2', null, 'Later'), h('div', {className: 'card'}, row(null, 'Start when you sign in', MAC ? 'Agent Dial keeps running in the menu bar' : 'Agent Dial keeps running in the system tray, by the clock', start),
+      row(null, 'Open this app again', MAC ? 'From Applications, or the ring icon in the menu bar' : 'From the Start menu, or the ring icon in the system tray'))];
 }
 
 const SETUP = [setupDial, setupAgents, setupVoice, setupExtras, setupUse];

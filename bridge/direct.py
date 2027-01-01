@@ -1,4 +1,4 @@
-"""Claude Code and Codex sessions on this PC that run in their own app or a plain terminal.
+"""Claude Code and Codex sessions on this computer that run in their own app or a plain terminal.
 
 Claude Code lists its sessions itself (`claude agents --json`). Codex has no such list, so hooks in its config.toml
 leave a small file for each event."""
@@ -246,9 +246,9 @@ def write_codex(change):
 
 def codex_connect(data):
     if IS_MAC:
-        raise ValueError("Connecting Codex isn't available on the Mac yet.")
+        raise ValueError("Connecting Codex isn't available on macOS yet.")
     if not CODEX.is_dir():
-        raise ValueError("Codex isn't set up on this PC. Install it and open it once, then try again.")
+        raise ValueError("Codex isn't set up on this computer. Install it and open it once, then try again.")
     script = data / "codex-hook.ps1"
     (data / "codex").mkdir(parents=True, exist_ok=True)
     script.write_text(SCRIPT, "utf-8-sig")

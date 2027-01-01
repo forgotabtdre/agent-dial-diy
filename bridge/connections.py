@@ -1,4 +1,4 @@
-"""The app's window: a page served to this PC only, shown in a browser app window.
+"""The app's window: a page served to this computer only, shown in a browser app window.
 
 On Windows it is Edge in app mode; on macOS, a window of its own (window_mac.py)."""
 import ctypes
@@ -45,12 +45,12 @@ def check(hosts, ha):
         return remotes, None
     if not re.fullmatch(r"https?://[^/\s]+/?", ha["url"]):
         raise ValueError("Enter the Home Assistant address in the form http://192.168.1.5:8123")
-    if not any(ha.get(k) for k in OP):        # the token is in this PC's own store
+    if not any(ha.get(k) for k in OP):        # the token is in this computer's own store
         ha = {k: v for k, v in ha.items() if k not in OP}
     elif not ha["token_vault"] or not ha["token_item"]:
         raise ValueError("Enter the 1Password vault and item.")
     elif ha["token_host"] and not HOST.fullmatch(ha["token_host"]):
-        raise ValueError("The SSH machine name isn't valid. Leave it blank to use 1Password on this PC.")
+        raise ValueError("The SSH computer name isn't valid. Leave it blank to use 1Password on this computer.")
     if not re.fullmatch(r"(light\.\w+)?", ha["light"]) or not re.fullmatch(r"\w*", ha["printer"]):
         raise ValueError("The light or printer name isn't valid.")
     return remotes, ha
@@ -129,7 +129,7 @@ class Window:
                 self.end_headers()
                 self.wfile.write(body)
 
-            def ours(self):              # not another site's name pointed at this PC
+            def ours(self):              # not another site's name pointed at this computer
                 return self.headers.get("Host") == f"127.0.0.1:{window.port}"
 
             def do_GET(self):

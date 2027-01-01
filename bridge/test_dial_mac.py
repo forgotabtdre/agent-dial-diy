@@ -1,4 +1,4 @@
-"""A fake dial on a pty, to check the bridge without hardware: python bridge/test_dial_mac.py"""
+"""A fake dial on a pty, to check the app without hardware: python bridge/test_dial_mac.py"""
 import json
 import os
 import pty
@@ -68,7 +68,7 @@ def main():
     # A runaway loop once started 10,000 threads and panicked macOS. Each took a socket, so this stops one early.
     resource.setrlimit(resource.RLIMIT_NOFILE, (256, 256))
     dial = FakeDial()
-    # Point the bridge's port finder at the fake dial.
+    # Point the app's port finder at the fake dial.
     real_find = link.find_port
     link.find_port = lambda want_serial="", skip="": dial.port
     agent_dial.find_port = link.find_port
@@ -82,14 +82,14 @@ def main():
     agent_dial.STATE_FILE.write_text("{}", "utf-8")      # so save() has somewhere to write
     app.run_link = None
 
-    # Connect the fake dial and run the bridge's loop for a few seconds.
+    # Connect the fake dial and run the app's loop for a few seconds.
     threading.Thread(target=app.connector, daemon=True).start()
     threading.Thread(target=app.run, daemon=True).start()
     for _ in range(50):
         if app.link:
             break
         time.sleep(0.1)
-    assert app.link, "the bridge never picked up the dial"
+    assert app.link, "the app never picked up the dial"
     print("connected over", app.link.kind)
     time.sleep(1)
 
@@ -116,8 +116,20 @@ def main():
     assert threading.active_count() < 40, f"{threading.active_count()} threads: something keeps starting them"
     print("threads ok:", threading.active_count())
 
+    # Apps on this computer need nothing from another one, and are found without a restart.
+    alone = agent_dial.App(cfg | {"remotes": ["nobody@192.0.2.1"]})
+    t3 = next(s for s in alone.own_apps if s.app == "T3 Code")
+    t3.there = lambda: False
+    assert "T3 Code" not in alone.installed
+    t3.there = lambda: True
+    assert "T3 Code" in alone.installed
+    assert [s.app for s in alone.own_apps] == [s.app for s in app.own_apps]
+    from tray import soon
+    assert soon(lambda: 5) == 5 and soon(lambda: time.sleep(5), 0.1) is None      # one that hangs doesn't hold up the menu
+    print("works alone")
+
     dial.close()
-    time.sleep(0.5)          # let the bridge notice the port went away
+    time.sleep(0.5)          # let the app notice the port went away
     print("ok")
 
 

@@ -262,7 +262,7 @@ app.cfg = agent_dial.DEFAULTS | {"remotes": ["sam@studio"], "microphone": "Yeti 
                                  "home_assistant": {"url": "http://ha.example:8123"}, "quick_prompts": ["Ship it"]}
 app.link, app.answered, app.fw, app.flashing, app.boards = types.SimpleNamespace(kind="USB"), True, "5.11", False, [("AA:BB", "COM3")]
 app.voice, app.home = types.SimpleNamespace(model=True, failed=False), types.SimpleNamespace(online=False)
-app.sources = [types.SimpleNamespace(app="Herdr", online=True, agents=[{"name": "Fix the login page"}], host="sam@studio")]
+app.sources = [types.SimpleNamespace(app="Herdr", online=True, agents=[{"name": "Fix the login page"}], host="sam@studio", there=lambda: True)]
 agent_dial.flash.version = lambda: "5.11"
 with tempfile.TemporaryDirectory() as folder:
     agent_dial.REPORT_LOG, agent_dial.REPORT_FILE = Path(folder) / "report.log", Path(folder) / "report.txt"
@@ -270,7 +270,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert agent_dial.REPORT_FILE.read_text("utf-8") == said
 for word in "studio", "Yeti", "AA:BB", "ha.example", "Ship it", "login":
     assert word not in said, said
-for word in "- Dial: ready, USB", "dial 5.11, app 5.11", "- Herdr: shown, online with 1", "- Codex: shown, not found", "sounds=False", "- Other machines: 1":
+for word in "- Dial: ready, USB", "dial 5.11, app 5.11", "- Herdr: shown, online with 1", "- Codex: shown, not found", "sounds=False", "- Other computers: 1":
     assert word in said, said
 
 # A board with the maker's firmware drops the link every few seconds, and still turns out to need firmware

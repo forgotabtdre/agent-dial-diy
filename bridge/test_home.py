@@ -22,9 +22,9 @@ def token(**changes):
     return home.Home(cfg, None, ["ssh"], 0, lambda: "pasted-token").read_token()
 
 
-assert token() == "pasted-token" and not ran                         # nothing about 1Password: this PC's own store
+assert token() == "pasted-token" and not ran                         # nothing about 1Password: this computer's own store
 assert token(token_vault="Home", token_item="Dial") == "secret-token"
-assert ran.pop()[:4] == ["C:/op.exe", "item", "get", "Dial"]         # no machine given: 1Password on this PC
+assert ran.pop()[:4] == ["C:/op.exe", "item", "get", "Dial"]         # no machine given: 1Password on this computer
 assert token(token_vault="Home", token_item="Dial", token_host="me@server") == "secret-token"
 assert ran.pop()[:3] == ["ssh", "-n", "me@server"]                   # one given: over SSH, as before
 for wrong in {"token_item": "Dial"}, {"token_vault": "Home", "token_item": "Dial", "token_host": "-oProxyCommand=x"}:

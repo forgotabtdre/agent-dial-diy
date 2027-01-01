@@ -13,7 +13,7 @@ the stand.
 
 ## What you need
 
-- A PC with Windows 10 or 11 (64-bit)
+- A computer with Windows 10 or 11 (64-bit), or a Mac with Apple silicon ([built from source](#macos) for now)
 - An Elecrow CrowPanel 1.46" rotary display
 - A USB data cable
 - The [printed stand](stand/README.md), if you want one
@@ -38,14 +38,14 @@ warn you about an unknown publisher.
 The first time it opens, a setup guide takes you through five steps:
 
 1. **Dial:** puts the firmware on the dial when you press **Flash firmware**, and turns the picture the right way up.
-2. **Agents:** finds Claude Code, Codex, T3 Code and Herdr on your PC, and tells you what each one needs.
+2. **Agents:** finds Claude Code, Codex, T3 Code and Herdr on your computer, and tells you what each one needs.
 3. **Voice:** lets you pick a microphone and test it. The speech model (about 500 MB) downloads in the background.
-4. **Extras:** Home Assistant, Wi-Fi and other machines. These are optional.
+4. **Extras:** Home Assistant, Wi-Fi and other computers. These are optional.
 5. **Practice:** the dial tells you what to try, then shows an example of what it does. You also see what the light colors
    mean. Nothing is recorded or sent.
 
-You can skip it, or run it again from the General page. After that, open the app from the Start menu or the ring icon by
-the clock.
+You can skip it, or run it again from the General page. After that, open the app from the Start menu or the ring icon in the
+system tray (Windows) or menu bar (macOS).
 
 The firmware replaces Elecrow's, and you can [go back](#go-back-to-elecrows-firmware) later. If other ESP32 boards are plugged
 in, unplug them or choose the dial by its serial number.
@@ -59,7 +59,7 @@ To uninstall it, use Windows Settings. Your settings folder, `%LOCALAPPDATA%\Age
 | Action | On the Agents page | On other pages |
 | --- | --- | --- |
 | Turn, or tap a side | Choose an agent, or "Focused window" | Change the value |
-| Press the knob, or tap the middle | Read the agent's last reply, or open its question if it needs you | Mute the PC, switch the lights, or dismiss a finished print |
+| Press the knob, or tap the middle | Read the agent's last reply, or open its question if it needs you | Mute the computer, switch the lights, or dismiss a finished print |
 | Hold the knob | Record a prompt, and release to transcribe it | Same |
 | Swipe | Change page | Change page |
 
@@ -78,7 +78,7 @@ most urgent: needs you, then working, then done.
 | Purple | "Focused window" is chosen, or a prompt is ready to send |
 | Red | Recording |
 
-The PC also chimes when an agent needs you (rising) or finishes (falling), except during quiet hours.
+The computer also chimes when an agent needs you (rising) or finishes (falling), except during quiet hours.
 
 Agents are named after what they're working on if their program sets a terminal title, as Claude Code does. Otherwise you
 see the name of the terminal or program. The mascot acts out what the agent is doing, and you can change or hide it in the
@@ -92,7 +92,7 @@ swipe or turn two clicks to cancel.
 If your microphone is muted, holding the knob unmutes it until you let go. Any other program using that microphone, such
 as a call, hears you too.
 
-"Focused window" types the text into whichever window is active on your PC. It never presses Enter.
+"Focused window" types the text into whichever window is active on your computer. It never presses Enter.
 
 ### Read a reply
 
@@ -137,16 +137,16 @@ only listed there. Your prompt is typed into the session's window but not submit
 
 ### Herdr
 
-Agents are labeled with the machine they run on. If the Herdr window is closed, you only see agents that are working or
-need you. The same goes for agents on other machines. If you install Herdr after Agent Dial, restart Agent Dial.
+Agents are labeled with the computer they run on. If the Herdr window is closed, you only see agents that are working or
+need you. The same goes for agents on other computers.
 
 ### T3 Code
 
-Open threads on this PC show up on their own, up to eight, with the busiest and newest first. Settled, snoozed, archived
+Open threads on this computer show up on their own, up to eight, with the busiest and newest first. Settled, snoozed, archived
 and subagent threads are left out. Amber means a thread is asking something, or that a run failed and you haven't looked
 at it yet.
 
-To settle threads from the dial, and to see threads from machines linked to T3 Code, press Connect under Apps, T3 Code.
+To settle threads from the dial, and to see threads from computers linked to T3 Code, press Connect under Apps, T3 Code.
 Then approve Agent Dial in the browser. It can read threads, send to them and settle them.
 
 Some things still have to be done in T3 Code itself: approvals, multi-select questions, and several questions at once.
@@ -155,17 +155,19 @@ Pressing the knob opens a thread's project, not the thread. A prompt sent to a b
 Agent Dial reads T3 Code's database, so a T3 Code update could break it. If threads disappear after an update, check the
 log.
 
-### Agents on other machines
+### Agents on other computers
 
-You can add machines that run Herdr or T3 Code under Apps, Other machines. Agent Dial reads them over SSH, so
-`ssh <host>` has to work without asking for a password. For T3 Code, the machine also needs `python3` and `t3`.
+This is optional. Agents on your own computer work without it, and keep working when another computer is off or unreachable.
+
+You can add a computer, server or VM that runs Herdr or T3 Code under Apps, Other computers. Agent Dial reads them over SSH, so
+`ssh <host>` has to work without asking for a password. For T3 Code, it also needs `python3` and `t3`.
 
 ## Usage limits
 
 The Usage limits page shows how much of your plan you've used and when it resets. Turn the knob to see each limit. They're
-also in the menu by the clock.
+also in the ring icon's menu.
 
-When a limit reaches 90%, the PC chimes and the dial opens this page if it isn't in use. It warns you once until the
+When a limit reaches 90%, the computer chimes and the dial opens this page if it isn't in use. It warns you once until the
 limit resets. You can change the percentage or turn the warning off in the app.
 
 For now, the numbers come from T3 Code, so you need it installed and turned on in the app to see this page. They're from the
@@ -176,7 +178,7 @@ last time T3 Code checked, and the page tells you when they're old.
 Auto-approve answers "Yes" to Claude Code's permission prompts for you. It only works for sessions
 running in Herdr. **It's a word filter, not a sandbox. A harmless-looking script can still do harm.**
 
-It's off for every agent. You turn it on for one agent at a time in the menu by the clock, and it asks you to confirm. It
+It's off for every agent. You turn it on for one agent at a time in the ring icon's menu, and it asks you to confirm. It
 turns off again when you switch it off, when the agent disappears or loses its connection, and when Agent Dial restarts.
 
 It only approves a request if all of it is visible on screen and nothing in it looks risky. Deleting, `git push`,
@@ -193,11 +195,11 @@ where you also enter an access token.
 
 There are two ways to give it the token:
 
-- **Paste it into the app.** It's saved on your PC, encrypted with your Windows account.
-- **Read it with the [1Password CLI](https://developer.1password.com/docs/cli/).** Install the CLI on your PC and connect it
+- **Paste it into the app.** It's saved on your computer, encrypted with your Windows account.
+- **Read it with the [1Password CLI](https://developer.1password.com/docs/cli/).** Install the CLI on your computer and connect it
   to the 1Password app. Then tick "Read the token with the 1Password CLI instead" and enter the vault and item. The token has
   to be in the item's `credential` field. Agent Dial only keeps it in memory, so 1Password may ask you to approve it each time
-  Agent Dial starts. If you use the CLI on another machine, enter that machine too, and Agent Dial runs it there over SSH.
+  Agent Dial starts. If you use the CLI on another computer, enter that computer too, and Agent Dial runs it there over SSH.
 
 If your Home Assistant address starts with `http://`, the token crosses your network unencrypted either way.
 
@@ -206,17 +208,17 @@ printer.
 
 ## Wi-Fi
 
-With the dial plugged in, open Dial, Wi-Fi in the app and enter a 2.4 GHz network. The PC has to be on the same network.
+With the dial plugged in, open Dial, Wi-Fi in the app and enter a 2.4 GHz network. The computer has to be on the same network.
 When the cable is plugged in, the dial uses that instead.
 
-Traffic between the dial and the PC is encrypted. The dial stores its key and your Wi-Fi password unencrypted, though, so
+Traffic between the dial and the computer is encrypted. The dial stores its key and your Wi-Fi password unencrypted, though, so
 press Forget Wi-Fi before you give it away.
 
 ## Speech and privacy
 
-Your voice is turned into text on your PC, not by a cloud service:
+Your voice is turned into text on your computer, not by a cloud service:
 
-1. While you hold the knob, the app records from your PC's microphone into memory. The dial itself has no part in the audio.
+1. While you hold the knob, the app records from your computer's microphone into memory. The dial itself has no part in the audio.
 2. When you let go, [faster-whisper](https://github.com/SYSTRAN/faster-whisper) transcribes the recording on your processor.
    It runs OpenAI's open source Whisper model, needs no account or API key, and doesn't use your graphics card.
 3. The dial shows you the text. The recording is never written to disk.
@@ -232,7 +234,7 @@ You can pick the model in the app under Voice and prompts. All three are English
 ### Check it yourself
 
 1. Connect the dial by USB and send one prompt, so the speech model gets downloaded.
-2. Turn off Wi-Fi and unplug the network cable on your PC.
+2. Turn off Wi-Fi and unplug the network cable on your computer.
 3. Hold the knob, talk and let go. Your words still show up on the dial.
 
 The code is the `Voice` class in [`bridge/agent_dial.py`](bridge/agent_dial.py).
@@ -299,7 +301,7 @@ Set-ExecutionPolicy -Scope Process Bypass   # lets this terminal run the scripts
 .\package.ps1 -Version 0.3.3     # builds the installer into dist
 ```
 
-- Quit Agent Dial from the menu by the clock before you flash the dial or run `start.ps1`.
+- Quit Agent Dial from the ring icon's menu before you flash the dial or run `start.ps1`.
 - Unplug other ESP32 boards before you flash, or set `dial_serial`, so you don't write to the wrong one.
 - `.\build.ps1` without `-Flash` only compiles.
 - After you change the auto-approve filter, run `python bridge/test_approve.py`.
@@ -325,7 +327,7 @@ If the app can't write the firmware, you can do it yourself. This erases everyth
 
 1. Download `agent-dial-firmware-<version>.bin` from the [latest release](https://github.com/forgotabtdre/agent-dial-diy/releases).
 2. Install [Python](https://www.python.org/downloads/), then run `py -m pip install esptool` in a terminal.
-3. Quit Agent Dial from the ring icon by the clock. Plug in the dial and find its port in Device Manager, under Ports. It
+3. Quit Agent Dial from the ring icon. Plug in the dial and find its port in Device Manager, under Ports. It
    looks like `COM3`.
 4. Run this from the folder with the download, using your port and the file's version:
 

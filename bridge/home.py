@@ -1,6 +1,6 @@
 """Home Assistant: one light and one Bambu printer.
 
-The access token comes from 1Password or this PC's encrypted store, and is only ever held in memory.
+The access token comes from 1Password or this computer's encrypted store, and is only ever held in memory.
 """
 import http.client
 import json
@@ -128,7 +128,7 @@ CHOICES = """{% set out = namespace(lights=[], sensors=[]) %}
 
 
 class Home(threading.Thread):
-    def __init__(self, cfg, notify, ssh, flags=0, kept=lambda: None):       # kept: reads the token stored on this PC
+    def __init__(self, cfg, notify, ssh, flags=0, kept=lambda: None):       # kept: reads the token stored on this computer
         super().__init__(daemon=True, name="home-assistant")
         self.cfg, self.notify, self.ssh, self.flags = cfg, notify, ssh, flags
         self.light = cfg.get("light", "")
@@ -176,10 +176,10 @@ class Home(threading.Thread):
             if not token:
                 raise RuntimeError("No Home Assistant token. Add it on the Apps page.")
             return token
-        if not self.cfg.get("token_host"):       # on this PC; 1Password may ask for approval first
+        if not self.cfg.get("token_host"):       # on this computer; 1Password may ask for approval first
             op = shutil.which("op")
             if not op:
-                raise RuntimeError("The 1Password CLI isn't installed on this PC.")
+                raise RuntimeError("The 1Password CLI isn't installed on this computer.")
             return self.from_op([op, "item", "get", self.cfg["token_item"], "--vault", self.cfg["token_vault"],
                                  "--fields", "credential", "--reveal"], 90)
         cmd = ('PATH="$HOME/.local/bin:$PATH"; op item get ' + shlex.quote(self.cfg["token_item"]) +

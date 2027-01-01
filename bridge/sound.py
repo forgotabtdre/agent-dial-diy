@@ -1,4 +1,4 @@
-"""Short chimes through the PC's speakers, on Windows with winsound and on macOS with afplay."""
+"""Short chimes through the computer's speakers, on Windows with winsound and on macOS with afplay."""
 import io
 import logging
 import os

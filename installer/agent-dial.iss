@@ -20,7 +20,7 @@ WizardStyle=modern
 CloseApplications=no
 
 [Tasks]
-Name: startup; Description: "Start Agent Dial with Windows"
+Name: startup; Description: "Start Agent Dial when you sign in"
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"

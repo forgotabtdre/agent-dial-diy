@@ -1,4 +1,4 @@
-"""macOS stand-ins for the Windows-only parts of the bridge: process flags, typing into the
+"""macOS stand-ins for the Windows-only parts of the app: process flags, typing into the
 focused window, bringing a window forward, secrets, notifications, dialogs and one-copy control.
 
 Only imported on macOS; the Windows path never sees this file."""

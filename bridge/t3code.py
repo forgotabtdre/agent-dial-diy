@@ -1,4 +1,4 @@
-"""T3 Code threads, on this PC (HERE) or on another machine over SSH (There).
+"""T3 Code threads, on this computer (HERE) or on another machine over SSH (There).
 
 Status is read from T3 Code's own database, read-only; prompts and answers go
 through its `t3` command. The database layout is not a public interface, so an
@@ -63,7 +63,7 @@ def running():
 
 
 class Here:
-    """This PC's T3 Code: what the rest of this file needs from a machine."""
+    """This computer's T3 Code: what the rest of this file needs from a machine."""
     running = staticmethod(running)
 
     env = None                    # which environment this is; only needed for other machines

@@ -211,7 +211,7 @@ static void reactor(int cy, float r, float t, uint32_t c, float glow) {
   dot(CX, cy, r * (0.18f + 0.1f * glow), WHITE);
 }
 
-// Three fine arcs gliding round while the PC works.
+// Three fine arcs gliding round while an agent works.
 static void spinner(int cy, float t, uint32_t c) {
   for (int i = 0; i < 3; i++)
     arc({46.0f - i * 12, 3, fmodf(t * (i & 1 ? -150 : 110 + i * 60), 360), 120.0f + i * 40, scale(c, 1 - i * 0.25f)}, CX, cy);
