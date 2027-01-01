@@ -33,8 +33,18 @@ for t in test_approve test_done test_flash test_home test_report test_tray; do
     "$PY" "bridge/$t.py" > /dev/null || { echo "$t failed" >&2; exit 1; }
 done
 
+# Python's own build settings name this user's folders, so the app gets a copy without them.
+CLEAN="$PWD/build/clean"
+rm -rf "$CLEAN"; mkdir -p "$CLEAN"
+"$PY" - "$CLEAN" <<'EOF'
+import importlib, pathlib, sys, sysconfig
+m = importlib.import_module(sysconfig._get_sysconfigdata_name())
+text = pathlib.Path(m.__file__).read_text().replace(sys.base_prefix, "/usr/local").replace(str(pathlib.Path.home()), "/usr/local")
+(pathlib.Path(sys.argv[1]) / pathlib.Path(m.__file__).name).write_text(text)
+EOF
+
 "$PY" -m PyInstaller --noconfirm --clean --windowed --log-level WARN \
-    --name "$NAME" --paths "$PWD/bridge" \
+    --name "$NAME" --paths "$CLEAN" --paths "$PWD/bridge" \
     --collect-data faster_whisper \
     --add-data "$PWD/bridge/window.html:." \
     --add-data "$TOOLS/version.txt:." \
@@ -52,7 +62,9 @@ PLIST="dist/$NAME.app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$PLIST"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$PLIST"
 
-# Unsigned and unnotarised, so the first launch is right-click > Open.
+/usr/libexec/PlistBuddy -c "Add :LSMinimumSystemVersion string 14.0" "$PLIST"       # what numpy and onnxruntime need
+
+# Signed without an Apple account and not notarized, so macOS blocks the first launch: see the README.
 codesign --force --deep --sign - "dist/$NAME.app" 2>/dev/null || echo "not signed; it will still run"
 
 # The dmg gets the app and a symlink to /Applications, so dragging is optional but offered.
