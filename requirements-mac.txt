@@ -1,0 +1,12 @@
+cryptography==51.0.1
+faster-whisper==1.2.1
+numpy
+pillow
+psutil
+pyserial
+pyobjc-core
+pyobjc-framework-ApplicationServices
+pyobjc-framework-Cocoa
+pyobjc-framework-Quartz
+pyobjc-framework-CoreAudio
+sounddevice

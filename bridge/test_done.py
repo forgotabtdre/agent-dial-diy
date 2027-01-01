@@ -1,6 +1,10 @@
 """Mark done, and what taps and presses do, with stand-ins for T3 Code: python bridge/test_done.py"""
+import os
+import tempfile
 import time
 import types
+
+os.environ.setdefault("AGENT_DIAL_DATA", tempfile.mkdtemp())   # agent_dial reads DATA at import: never the real folder
 
 import agent_dial
 import t3link
@@ -109,18 +113,21 @@ assert app.info(app.sources[0], working) == "mic off  5 min"
 assert app.info(app.sources[0], working | {"context": 82}) == "mic off  ctx 82%"        # all three don't fit
 
 import tray
-said, menu = [], tray.Tray.__new__(tray.Tray)
 app.link, app.limits, app.home, app.saved, app.q = None, [], None, {}, types.SimpleNamespace(put=lambda job: job[1]())
 app.pages, app.set_auto, app.sources[0].keys = lambda: [0], lambda k, on: said.append(on), True
 app.audio.volume, app.audio.muted = 50, False
-menu.app, menu.pages, menu.shown = app, agent_dial.PAGE_NAMES, None
+app.audio.toggle_speaker = app.audio.toggle_mic = lambda: None
 tray.threading = types.SimpleNamespace(Thread=lambda target, daemon: types.SimpleNamespace(start=target))
-auto = lambda: next(i for i in menu.items() if str(i.text).startswith("Auto-approve")).submenu.items[0](None)
+said = []
+menu_items = tray.menu(app, agent_dial.PAGE_NAMES)
+auto = lambda: next(row for row in menu_items if row[0] == "Auto-approve (until restart)")[4][0]
 for answer in False, True:
     tray.sure = lambda name: answer
-    auto()
+    auto()[1]()
 assert said == [True]                                                # only a yes turns auto-approve on
-app.auto.add(("h", "p")), auto()
+app.auto.add(("h", "p"))
+menu_items = tray.menu(app, agent_dial.PAGE_NAMES)
+auto()[1]()
 assert said == [True, False]                                         # off needs no asking
 
 app = dial("d")

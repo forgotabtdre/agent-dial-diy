@@ -1,10 +1,12 @@
-"""Short chimes through the PC's speakers."""
+"""Short chimes through the PC's speakers, on Windows with winsound and on macOS with afplay."""
 import io
 import logging
+import os
+import subprocess
+import tempfile
 import threading
 import time
 import wave
-import winsound
 
 import numpy as np
 
@@ -45,10 +47,20 @@ class Chimes:
         if quiet(self.hours) or time.time() - self.last < 2:
             return
         self.last = time.time()
+        threading.Thread(target=self._run, args=(kind,), daemon=True).start()
 
-        def run():
-            try:
+    def _run(self, kind):
+        try:
+            if os.name == "nt":
+                import winsound
                 winsound.PlaySound(self.sounds[kind], winsound.SND_MEMORY | winsound.SND_NODEFAULT)
-            except RuntimeError as e:
-                log.warning("no sound: %s", e)
-        threading.Thread(target=run, daemon=True).start()
+            else:
+                with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+                    f.write(self.sounds[kind])
+                    name = f.name
+                try:
+                    subprocess.run(["afplay", name], capture_output=True, timeout=5, check=False)
+                finally:
+                    os.unlink(name)
+        except Exception as e:
+            log.warning("no sound: %s", e)

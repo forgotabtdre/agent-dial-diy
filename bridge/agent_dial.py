@@ -4,7 +4,6 @@ Reads agents from Herdr on this PC and on any SSH host in config.json, and from
 T3 Code on this PC, mirrors them to the dial, and turns a held knob into a transcribed prompt.
 """
 import argparse
-import ctypes
 import json
 import logging
 import os
@@ -14,18 +13,28 @@ import getpass
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import threading
 import time
 import unicodedata
 import webbrowser
-from ctypes import wintypes
 from multiprocessing.connection import Client, Listener
 from pathlib import Path
 
 import numpy as np
 import psutil
+
+IS_MAC = sys.platform == "darwin"
+if IS_MAC:
+    import plat_mac
+    from AppKit import NSApp
+    NO_WINDOW = 0
+    type_text = plat_mac.type_text
+else:
+    import ctypes
+    from ctypes import wintypes
 
 import approve
 import connections
@@ -43,10 +52,14 @@ from pcaudio import PcAudio
 from practice import Practice
 from sound import Chimes, quiet
 from tray import Tray
-from vault import Vault
+
+if IS_MAC:
+    from plat_mac import Vault
+else:
+    from vault import Vault
 
 ROOT = Path(__file__).resolve().parent.parent
-NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if not IS_MAC else 0
 RATE = 16000
 HOLD_S = 0.5           # shorter presses are clicks
 HELD_TIMEOUT_S = 1.2   # the dial repeats "held" every 0.2 s while pressed
@@ -57,13 +70,17 @@ SETTLE_S = 8           # threads on linked machines are read every few seconds
 AGENTS, VOLUME, MIC, DIAL, LIGHTS, PRINT, SETTINGS, USAGE = range(8)      # page ids shared with the firmware
 PAGE_NAMES = ("Agents", "Volume", "Microphone", "Brightness", "Lights", "Print", "Settings", "Usage limits")
 FROZEN = getattr(sys, "frozen", False)       # the installed app
-DATA = Path(os.environ.get("AGENT_DIAL_DATA") or Path(os.environ["LOCALAPPDATA"]) / "Agent Dial")
+if IS_MAC:
+    DATA = Path(os.environ.get("AGENT_DIAL_DATA") or Path.home() / "Library/Application Support/Agent Dial")
+    PIPE = str(DATA / "control")   # a unix socket, not a named pipe; with DATA, so a test leaves the real one alone
+else:
+    DATA = Path(os.environ.get("AGENT_DIAL_DATA") or Path(os.environ["LOCALAPPDATA"]) / "Agent Dial")
+    PIPE = r"\\.\pipe\agent-dial"
 LOG_FILE = DATA / "agent-dial.log"
 REPORT_LOG, REPORT_FILE = DATA / "report.log", DATA / "agent-dial-report.txt"
 ISSUES = "https://github.com/forgotabtdre/agent-dial-diy/issues/new"
 CONFIG_FILE = DATA / "config.json"
 STATE_FILE = DATA / "state.json"      # pairing key and brightness; never committed
-PIPE = r"\\.\pipe\agent-dial"
 CONTEXT_FULL = 70      # percent from which an agent's context use is shown on its page
 LESSON_S = 90          # practice ends this long after the guide last asked for it; a hidden window asks once a minute
 DEMO_S = 3             # how long each color shows
@@ -72,7 +89,7 @@ ANSWER_DIAL_S = 15     # a dial is asked every 10 s, so one that is silent for l
 GUIDE = "https://github.com/forgotabtdre/agent-dial-diy#flash-the-firmware-by-hand"
 MAX_AGENTS = 15        # the dial shows 16 entries; one is this PC's window
 try:
-    VERSION = (Path(sys._MEIPASS) / "version.txt").read_text("ascii").strip()       # put there by package.ps1
+    VERSION = (Path(sys._MEIPASS) / "version.txt").read_text("ascii").strip()       # put there by package.ps1 or package-mac.sh
 except (AttributeError, OSError):
     VERSION = "from source"
 STATUS = {"working": "w", "blocked": "b", "done": "d", "idle": "i"}
@@ -204,6 +221,8 @@ class LocalHerdr(Source):
 
     @staticmethod
     def binary():
+        if IS_MAC:
+            return shutil.which("herdr")
         alias = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Herdr/bin/herdr.exe"
         return shutil.which("herdr") or (str(alias) if alias.exists() else None)
 
@@ -245,6 +264,8 @@ class HerdrCore(Source):
 
     @staticmethod
     def binary(name="herdr-core"):
+        if IS_MAC:
+            return shutil.which(name)
         fixed = Path(os.environ.get("LOCALAPPDATA", "")) / f"Programs/{name}/{name}.exe"
         return str(fixed) if fixed.exists() else shutil.which(name)
 
@@ -273,7 +294,9 @@ class HerdrCore(Source):
 
     @staticmethod
     def app_open():
-        return any((p.info["name"] or "").lower() == "herdr-app.exe" for p in psutil.process_iter(["name"]))
+        wanted = "herdr app" if IS_MAC else "herdr-app.exe"
+        return any((p.info["name"] or "").lower().removesuffix(".exe") == wanted
+                   for p in psutil.process_iter(["name"]))
 
     def watch(self):
         while self.enabled() and (exe := self.binary()):
@@ -482,7 +505,9 @@ class Direct(Source):
 
     def forward(self, pane):
         pid = self.found.get(pane, {}).get("pid")
-        return bool(pid) and direct.bring_forward(pid)
+        if not pid:
+            return False
+        return direct.bring_forward(pid) if not IS_MAC else plat_mac.bring_forward(pid)
 
     def question(self, pane):            # not readable from here, so show it on the PC
         self.forward(pane)
@@ -497,7 +522,9 @@ class Direct(Source):
             return subprocess.CompletedProcess([], "Could not bring its window forward" if verb == "focus" else 1, b"",
                                                b"its window did not come forward")
         if verb == "prompt" and not type_text(text):
-            return subprocess.CompletedProcess([], 1, b"", b"Windows blocked typing")
+            return subprocess.CompletedProcess([], 1, b"",
+                                               b"macOS blocked typing; allow Agent Dial in Privacy & Security"
+                                               if IS_MAC else b"Windows blocked typing")
         return subprocess.CompletedProcess([], 0, b"", b"")
 
 
@@ -539,29 +566,27 @@ class Codex(Direct):
 
 # ---------------------------------------------------------------- Typing
 
-class _KEYBDINPUT(ctypes.Structure):
-    _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
-                ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+if not IS_MAC:
+    class _KEYBDINPUT(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                    ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
 
+    class _INPUTUNION(ctypes.Union):
+        _fields_ = [("ki", _KEYBDINPUT), ("pad", ctypes.c_byte * 32)]
 
-class _INPUTUNION(ctypes.Union):
-    _fields_ = [("ki", _KEYBDINPUT), ("pad", ctypes.c_byte * 32)]
+    class _INPUT(ctypes.Structure):
+        _anonymous_ = ("u",)
+        _fields_ = [("type", wintypes.DWORD), ("u", _INPUTUNION)]
 
-
-class _INPUT(ctypes.Structure):
-    _anonymous_ = ("u",)
-    _fields_ = [("type", wintypes.DWORD), ("u", _INPUTUNION)]
-
-
-def type_text(text):
-    """Type into the focused window. Never presses Enter."""
-    units = np.frombuffer(" ".join(text.split()).encode("utf-16-le"), dtype="<u2")
-    items = []
-    for u in units:
-        for flags in (0x0004, 0x0004 | 0x0002):
-            items.append(_INPUT(type=1, ki=_KEYBDINPUT(0, int(u), flags, 0, 0)))
-    arr = (_INPUT * len(items))(*items)
-    return ctypes.windll.user32.SendInput(len(items), arr, ctypes.sizeof(_INPUT)) == len(items)
+    def type_text(text):
+        """Type into the focused window. Never presses Enter."""
+        units = np.frombuffer(" ".join(text.split()).encode("utf-16-le"), dtype="<u2")
+        items = []
+        for u in units:
+            for flags in (0x0004, 0x0004 | 0x0002):
+                items.append(_INPUT(type=1, ki=_KEYBDINPUT(0, int(u), flags, 0, 0)))
+        arr = (_INPUT * len(items))(*items)
+        return ctypes.windll.user32.SendInput(len(items), arr, ctypes.sizeof(_INPUT)) == len(items)
 
 
 # ---------------------------------------------------------------- Voice
@@ -580,6 +605,9 @@ class Voice:
         """Device names, without the number that changes with the USB port: "Microphone (2- Name)"."""
         try:
             import sounddevice as sd
+            if IS_MAC:
+                from plat_audio_mac import microphones
+                return microphones()
             with Voice.devices:
                 apis, found = sd.query_hostapis(), sd.query_devices()
             return sorted({re.sub(r"^.*?\((?:\d+- )?(.*)\)$", r"\1", d["name"]) for d in found
@@ -603,14 +631,16 @@ class Voice:
         return self.model
 
     def device(self):
-        """The configured microphone on WASAPI, else Windows' default input."""
+        """The configured microphone, else the system default input."""
         import sounddevice as sd
         want = self.cfg["microphone"].lower()
-        apis = sd.query_hostapis()
         for i, d in enumerate(sd.query_devices()):
-            if d["max_input_channels"] and "WASAPI" in apis[d["hostapi"]]["name"]:
-                if want and want in d["name"].lower():
-                    return i, sd.WasapiSettings(auto_convert=True)
+            if not d["max_input_channels"]:
+                continue
+            if not IS_MAC and "WASAPI" not in sd.query_hostapis()[d["hostapi"]]["name"]:
+                continue
+            if want and want in d["name"].lower():
+                return i, None if IS_MAC else sd.WasapiSettings(auto_convert=True)
         return None, None
 
     def start(self):
@@ -646,7 +676,7 @@ class Voice:
                 sd._terminate()
                 sd._initialize()
                 if self.cfg["microphone"] and self.device()[0] is None:
-                    log.warning("microphone %r not found, using the Windows default", self.cfg["microphone"])
+                    log.warning("microphone %r not found, using the default", self.cfg["microphone"])
                 begin()
 
     def silent(self):
@@ -700,6 +730,7 @@ class Hooks:
         def go():
             if changes:
                 save_config(changes)
+            self.app.reshow = True       # asked for in the window, so it comes back with the new copy
             self.app.leave(restart=True)
         self.on_loop(go)
         return "restarting"
@@ -913,7 +944,7 @@ class Hooks:
                 still_muted = audio_control.mic_muted
                 audio_control.talk(False)
             if still_muted:
-                raise RuntimeError("Can't unmute the microphone. Check Windows sound settings.")
+                raise RuntimeError("Can't unmute the microphone. Check the sound settings.")
             if silent:
                 raise RuntimeError("No sound detected. Check that the right microphone is selected.")
             heard = self.app.voice.transcribe(audio)
@@ -1028,12 +1059,13 @@ class Hooks:
         home = app.home
         text = report.write([
             ("Agent Dial", VERSION),
+            ("macOS", f"{platform.mac_ver()[0]}, {platform.machine()}") if IS_MAC else
             ("Windows", f"{platform.release()}, {platform.version()}, {platform.machine()}"),
             ("Dial", f"{app.dial_state() or 'not found'}, {app.link.kind if app.link else 'not connected'}"),
             ("Firmware", f"dial {app.fw or 'unknown'}, app {flash.version() or 'none'}"),
             ("ESP32 boards on USB", len(app.boards)),
             ("Speech model", f"{report.safe(cfg['whisper_model'])}, {'ready' if app.voice.model else 'failed' if app.voice.failed else 'loading'}"),
-            ("Microphone", "chosen by name" if cfg["microphone"] else "Windows default"),
+            ("Microphone", "chosen by name" if cfg["microphone"] else "system default"),
             *((name, f"{'shown' if cfg[key] else 'hidden'}, " + (", ".join(
                 f"{'online' if s.online else 'offline'} with {len(s.agents)}" for s in app.sources if s.app == name) or "not found"))
               for name, key in settings.APPS.items()),
@@ -1046,16 +1078,25 @@ class Hooks:
         return text
 
     def open_report(self):
-        os.startfile(REPORT_FILE)
+        if IS_MAC:
+            plat_mac.open_path(REPORT_FILE)
+        else:
+            os.startfile(REPORT_FILE)
 
     def new_issue(self):
         webbrowser.open(ISSUES)
 
     def open_log(self):
-        os.startfile(LOG_FILE)
+        if IS_MAC:
+            plat_mac.open_path(LOG_FILE)
+        else:
+            os.startfile(LOG_FILE)
 
     def open_folder(self):
-        os.startfile(DATA)
+        if IS_MAC:
+            plat_mac.open_path(DATA)
+        else:
+            os.startfile(DATA)
 
 
 # ---------------------------------------------------------------- Dial
@@ -1122,6 +1163,8 @@ class App:
         # Auto-approve is never saved: a restart always turns it off.
         self.auto, self.trying, self.refused, self.approved = set(), set(), set(), {}
         self.leaving = None        # set to "quit" or "restart"
+        self.running = False       # while the main loop is going
+        self.reshow = False        # open the window again after a restart; only macOS needs telling
 
     # -- the tray menu; these run on the main loop
     def select(self, key):
@@ -1733,8 +1776,9 @@ class App:
         (source, agent), text = self.target, self.text
         if source is None:
             ok = type_text(text)
-            log.info("typed into the focused window, not submitted" if ok else "Windows blocked typing")
-            self.set("sent" if ok else "error", "Typed, not submitted" if ok else "Windows blocked typing", 2.5)
+            blocked = "macOS blocked typing" if IS_MAC else "Windows blocked typing"
+            log.info("typed into the focused window, not submitted" if ok else blocked)
+            self.set("sent" if ok else "error", "Typed, not submitted" if ok else blocked, 2.5)
             return
         self.set("think", "Sending")
 
@@ -1817,29 +1861,65 @@ class App:
             time.sleep(2)
 
     def control(self):
-        """Lets `--wifi` reach the dial while this process holds the cable."""
+        """Lets `--wifi` reach the dial while this process holds the cable.
+
+        A named pipe on Windows, a unix socket elsewhere."""
         key = self.saved.get("key")
         if not key:
             key = self.saved["key"] = secrets.token_hex(32)
             self.save()
         while True:
             try:
-                with Listener(PIPE, "AF_PIPE", authkey=bytes.fromhex(key)) as server:
-                    while True:
-                        with server.accept() as c:
-                            msg = json.loads(c.recv_bytes(4096))
-                            if msg.get("menu") or msg.get("quit") or msg.get("restart"):
-                                if not msg.get("menu"):
-                                    self.q.put(("ui", lambda again=bool(msg.get("restart")): self.leave(again)))
-                                elif self.tray:
-                                    self.q.put(("ui", self.connect))
-                                c.send_bytes(b"ok")
-                                continue
-                            self.q.put(("wifi", msg))
-                            c.send_bytes(b"ok" if self.link and self.link.kind == "USB" else b"no-usb")
+                if IS_MAC:
+                    self._control_unix(bytes.fromhex(key))
+                else:
+                    with Listener(PIPE, "AF_PIPE", authkey=bytes.fromhex(key)) as server:
+                        self._control(server)
             except Exception as e:
                 log.warning("control pipe: %s", type(e).__name__)
                 time.sleep(2)
+
+    def _control(self, server):
+        while True:
+            with server.accept() as c:
+                msg = json.loads(c.recv_bytes(4096))
+                if msg.get("menu") or msg.get("quit") or msg.get("restart"):
+                    if not msg.get("menu"):
+                        self.q.put(("ui", lambda again=bool(msg.get("restart")): self.leave(again)))
+                    elif self.tray:
+                        self.q.put(("ui", self.connect))
+                    c.send_bytes(b"ok")
+                    continue
+                self.q.put(("wifi", msg))
+                c.send_bytes(b"ok" if self.link and self.link.kind == "USB" else b"no-usb")
+
+    def _control_unix(self, key):
+        import socketserver
+
+        class Handler(socketserver.BaseRequestHandler):
+            def handle(self):
+                data = self.request.recv(4096)
+                try:
+                    msg = json.loads(data)
+                except ValueError:
+                    return
+                if msg.get("menu") or msg.get("quit") or msg.get("restart"):
+                    if not msg.get("menu"):
+                        self.app.q.put(("ui", lambda again=bool(msg.get("restart")): self.app.leave(again)))
+                    elif self.app.tray:
+                        self.app.q.put(("ui", self.app.connect))
+                    self.request.sendall(b"ok")
+                    return
+                self.app.q.put(("wifi", msg))
+                self.request.sendall(b"ok" if self.app.link and self.app.link.kind == "USB" else b"no-usb")
+
+        Handler.app = self
+        Path(PIPE).parent.mkdir(parents=True, exist_ok=True)
+        if Path(PIPE).exists():
+            Path(PIPE).unlink()
+        server = socketserver.UnixStreamServer(PIPE, Handler)
+        server.authkey = key
+        server.serve_forever()       # must block: control() calls this in a loop
 
     def adopt(self, link):
         if self.flashing:                # opened just before
@@ -1971,16 +2051,24 @@ def pair_wifi():
     """Ask for the network here, hand it to the running bridge, store it only on the dial."""
     saved = json.loads(STATE_FILE.read_text("utf-8")) if STATE_FILE.exists() else {}
     if not saved.get("key"):
-        sys.exit("Start Agent Dial first (start.ps1), with the dial connected by USB.")
+        sys.exit("Start Agent Dial first, with the dial connected by USB.")
     print("The dial supports 2.4 GHz networks only. Leave the name empty to forget Wi-Fi.")
     ssid = input("Wi-Fi name: ").strip()
     password = getpass.getpass("Wi-Fi password (not shown): ") if ssid else ""
     try:
-        with Client(PIPE, "AF_PIPE", authkey=bytes.fromhex(saved["key"])) as c:
-            c.send_bytes(json.dumps({"ssid": ssid, "pass": password, "key": saved["key"]}).encode())
-            reply = c.recv_bytes(100)
+        if IS_MAC:
+            import socket
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+                c.settimeout(5)
+                c.connect(PIPE)
+                c.sendall(json.dumps({"ssid": ssid, "pass": password, "key": saved["key"]}).encode())
+                reply = c.recv(100)
+        else:
+            with Client(PIPE, "AF_PIPE", authkey=bytes.fromhex(saved["key"])) as c:
+                c.send_bytes(json.dumps({"ssid": ssid, "pass": password, "key": saved["key"]}).encode())
+                reply = c.recv_bytes(100)
     except OSError:
-        sys.exit("Agent Dial isn't running. Start it with start.ps1, then try again.")
+        sys.exit("Agent Dial isn't running. Start it, then try again.")
     if reply != b"ok":
         sys.exit("Connect the dial by USB to change its Wi-Fi settings.")
     print("Sent. Unplug USB to check: the Agent Dial window should say Connected over Wi-Fi."
@@ -2011,8 +2099,32 @@ def save_config(changes):
     fresh.replace(CONFIG_FILE)
 
 
+def held(wait=0):
+    """Whether a copy is running, as shown by the one-copy lock.
+
+    The opposite of only_copy: it tries the lock and lets go at once, never keeping it. With
+    `wait`, it waits for a running copy to let go, up to that many seconds."""
+    start = time.time()
+    while True:
+        running = not plat_mac.lock_free() if IS_MAC else _windows_held()
+        if not running or time.time() - start >= wait:
+            return running
+        time.sleep(0.2)
+
+
+def _windows_held():
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    handle = kernel.CreateMutexW(None, False, "Local\\agent-dial")
+    running = ctypes.get_last_error() == 183      # ERROR_ALREADY_EXISTS
+    if handle:
+        kernel.CloseHandle(ctypes.c_void_p(handle))
+    return running
+
+
 def only_copy(wait=0):
     """Hold a system-wide lock, since two copies would fight over the dial."""
+    if IS_MAC:
+        return plat_mac.only_copy(wait)
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     until = time.time() + wait
     while True:
@@ -2028,13 +2140,80 @@ def only_copy(wait=0):
 def tell_running(message):
     """Ask the copy that is running to open its window, or to quit."""
     saved = json.loads(STATE_FILE.read_text("utf-8")) if STATE_FILE.exists() else {}
-    ctypes.windll.user32.AllowSetForegroundWindow(-1)      # let its window take focus
+    if not IS_MAC:
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)      # let its window take focus
     try:
-        with Client(PIPE, "AF_PIPE", authkey=bytes.fromhex(saved.get("key", ""))) as c:
-            c.send_bytes(json.dumps(message).encode())
-            c.recv_bytes(100)
+        if IS_MAC:
+            import socket
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+                c.settimeout(3)
+                c.connect(PIPE)
+                c.sendall(json.dumps(message).encode())
+                c.recv(100)
+        else:
+            with Client(PIPE, "AF_PIPE", authkey=bytes.fromhex(saved.get("key", ""))) as c:
+                c.send_bytes(json.dumps(message).encode())
+                c.recv_bytes(100)
     except (OSError, ValueError, EOFError):
         pass
+
+
+def watch_leaving(app, stop):
+    """Close everything once the bridge's loop has ended, then leave AppKit's loop.
+
+    Quit, Restart and Ctrl+C only set app.leaving, and AppKit runs the main thread, so this is
+    what turns that into the app actually stopping. It also fires if the bridge dies on an error.
+    `stop` is the cleanup that used to follow app.run(); it runs here, and ending the process
+    lets go of the one-copy lock, which is how `--quit` knows it worked."""
+    while not app.leaving:
+        time.sleep(0.1)
+        if not app.running and not app.leaving:      # not over a restart
+            app.leave()         # the bridge's loop ended by itself: treat it as a quit
+    while app.flashing:         # stopping halfway would leave the dial without firmware
+        time.sleep(0.1)
+    try:
+        stop(app)
+    except Exception:
+        log.exception("cleanup failed")
+    os._exit(0)
+
+
+def stop_app(app):
+    """Let go of everything the app holds. Runs on whichever thread ends the app."""
+    if app.window:
+        app.window.close()
+    app.drop()
+    app.audio.close()
+    app.tray.stop()
+    log.info("stopped" if app.leaving != "restart" else "restarting")
+    if app.leaving == "restart":
+        if IS_MAC:
+            plat_mac.release()      # the new copy has to take the lock before this one dies
+            # Its output goes to the same log, so a restart that fails can be seen afterwards.
+            try:
+                log_file = open(logging.getLogger("agent-dial").handlers[0].baseFilename, "ab")
+            except (IndexError, OSError):
+                log_file = subprocess.DEVNULL
+            # Frozen, the script is inside the bundle and sys.executable is the app itself,
+            # which starts a whole new copy rather than passing --wait to a second one.
+            again = [sys.executable] if FROZEN else [sys.executable, str(ROOT / "bridge/agent_dial.py")]
+            plat_mac.spawn([*again, "--wait", *([] if app.reshow else ["--login"])], stdout=log_file, stderr=subprocess.STDOUT)
+        else:
+            me = [sys.executable] if FROZEN else [str(Path(sys.executable).with_name("pythonw.exe")), __file__]
+            subprocess.Popen([*me, "--wait"], creationflags=NO_WINDOW, env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+    time.sleep(0.3)      # let the icon go
+
+
+def fix_path():
+    """Opened from Finder, a Mac app starts with only the system's PATH, so user tools like
+    `claude` and `t3` are missing. Add the usual user folders if they are not in it yet."""
+    if not IS_MAC:
+        return
+    known = os.environ.get("PATH", "").split(os.pathsep)
+    for extra in (str(Path.home() / ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin"):
+        if extra not in known:
+            os.environ["PATH"] = os.pathsep.join(filter(None, [os.environ.get("PATH", ""), extra]))
+            known = os.environ["PATH"].split(os.pathsep)
 
 
 def main():
@@ -2042,10 +2221,12 @@ def main():
     ap.add_argument("--check", action="store_true", help="log what works and exit")
     ap.add_argument("--wifi", action="store_true", help="put the dial on Wi-Fi")
     ap.add_argument("--wait", action="store_true", help=argparse.SUPPRESS)      # used by a restart
+    ap.add_argument("--login", action="store_true", help=argparse.SUPPRESS)     # macOS: start without the window
     ap.add_argument("--open", action="store_true", help="also open the window, as the installer does")
     ap.add_argument("--restart", action="store_true", help="restart the running copy")
     ap.add_argument("--quit", action="store_true", help="stop the running copy")
     args = ap.parse_args()
+    fix_path()
     if args.wifi:
         pair_wifi()
         return
@@ -2053,10 +2234,15 @@ def main():
         tell_running({"restart": True})
         return
     if args.quit:              # used by the installer
-        if not only_copy():
-            tell_running({"quit": True})
-            only_copy(10)
-        return
+        # only_copy takes the lock, so it cannot be used to ask whether a copy is running.
+        if not held():
+            return                  # nothing was running, so there was nothing to quit
+        tell_running({"quit": True})
+        if not held(10):            # it lets go of the lock as it closes everything
+            return
+        if sys.stderr:
+            print("Agent Dial is still running and did not quit.", file=sys.stderr)
+        return 1
     if not args.check and not only_copy(15 if args.wait else 0):
         tell_running({"menu": True})
         if sys.stderr:
@@ -2078,7 +2264,10 @@ def main():
         app = App(load_config())
     except SystemExit as e:
         if not sys.stderr:         # no window to print to
-            ctypes.windll.user32.MessageBoxW(None, str(e), "Agent Dial", 0x10)
+            if IS_MAC:
+                plat_mac.message_box(str(e))
+            else:
+                ctypes.windll.user32.MessageBoxW(None, str(e), "Agent Dial", 0x10)
         raise
     if args.check:
         for s in app.sources:
@@ -2091,33 +2280,50 @@ def main():
         app.voice.transcribe(np.random.default_rng(1).normal(0, 0.05, RATE).astype("float32"))
         log.info("check: speech works")
         return
-    ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))      # a sharp menu
+    if not IS_MAC:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))      # a sharp menu
     app.serve_window(first)
     app.tray = Tray(app, PAGE_NAMES)
     app.tray.start()
+    if IS_MAC:
+        import window_mac
+        window_mac.start(app.window.url(), lambda: app.flashing)
     if first:                # nothing set up yet: show how
         save_config({})
+    if first or IS_MAC and not args.login:
         app.connect()
     elif args.open:          # a window left open from before the update needs a moment to come back, and is then used again
         threading.Timer(2, app.connect).start()
+
+    if IS_MAC:
+        # AppKit must have the main thread: with the bridge's loop there, the icon never draws
+        # and no click ever arrives. So the bridge runs on its own thread and AppKit here.
+        signal.signal(signal.SIGINT, lambda *_: app.leave())
+        def bridge():
+            try:
+                app.run()
+            except Exception:
+                log.exception("stopped by an error")
+            finally:
+                app.running = False
+        app.running = True      # before the watcher looks, or a slow start is taken for the end
+        threading.Thread(target=bridge, daemon=True, name="bridge").start()
+        # Quit, Restart and Ctrl+C only set app.leaving. When it is set, clean up and leave.
+        threading.Thread(target=watch_leaving, args=(app, stop_app), daemon=True, name="watch").start()
+        try:
+            NSApp.run()
+        except KeyboardInterrupt:
+            app.leave()
+        return          # watch_leaving closes everything and ends the process
     try:
         app.run()
     except KeyboardInterrupt:
         pass
     except Exception:
         log.exception("stopped by an error")
-    if app.window:
-        app.window.close()
-    app.drop()
-    app.audio.close()
-    app.tray.stop()
-    log.info("stopped" if app.leaving != "restart" else "restarting")
-    if app.leaving == "restart":
-        me = [sys.executable] if FROZEN else [str(Path(sys.executable).with_name("pythonw.exe")), __file__]
-        subprocess.Popen([*me, "--wait"], creationflags=NO_WINDOW, env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
-    time.sleep(0.3)      # let the icon go
+    stop_app(app)
     os._exit(0)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

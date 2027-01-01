@@ -2,18 +2,19 @@
 
 Claude Code lists its sessions itself (`claude agents --json`). Codex has no such list, so hooks in its config.toml
 leave a small file for each event."""
-import ctypes
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import tomllib
-from ctypes import wintypes
 from pathlib import Path
 
 import psutil
+
+IS_MAC = sys.platform == "darwin"
 
 HOME = Path.home()
 CLAUDE = Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude")
@@ -38,11 +39,22 @@ def place(pid):
     names = [p.name().lower() for p in ancestors(pid)]
     if any(n.startswith(("herdr", "t3")) for n in names):
         return ""
+    if IS_MAC:
+        # On macOS the parent of a session is usually the terminal or the app itself.
+        parent = names[1] if len(names) > 1 else ""
+        return "" if parent.startswith(("herdr", "t3")) else ("app" if parent in (
+            "code", "cursor", "iterm2", "terminal", "warp", "hyper", "alacritty", "kitty", "wezfurlong",
+            "tmux", "sshd", "launchd") else "terminal")
     return "app" if names[1:2] == [names[0]] or any(n.startswith("chatgpt") for n in names) else "terminal"
 
 
 def bring_forward(pid):
-    """Show the window a session runs in. False if there is none, or Windows keeps another in front."""
+    """Show the window a session runs in. False if there is none, or the system keeps another in front."""
+    if IS_MAC:
+        import plat_mac
+        return plat_mac.bring_forward(pid)
+    import ctypes
+    from ctypes import wintypes
     user, found = ctypes.windll.user32, []
     pids = [p.pid for p in ancestors(pid) if p.name().lower() != "explorer.exe"]
     user.GetForegroundWindow.restype = wintypes.HWND
@@ -75,7 +87,14 @@ def bring_forward(pid):
 # ---------------------------------------------------------------- Claude Code
 
 def claude_program():
-    own = shutil.which("claude") or HOME / ".local/bin/claude.exe"
+    own = shutil.which("claude")
+    if own:
+        return own
+    if IS_MAC:
+        apps = Path("/Applications/Claude Code.app/Contents/MacOS")
+        found = next(apps.glob("*"), None)
+        return str(found) if found else None
+    own = HOME / ".local/bin/claude.exe"
     if Path(own).exists():
         return str(own)
     apps = Path(os.environ.get("APPDATA", "")) / "Claude/claude-code"      # the desktop app's own copy
@@ -226,6 +245,8 @@ def write_codex(change):
 
 
 def codex_connect(data):
+    if IS_MAC:
+        raise ValueError("Connecting Codex isn't available on the Mac yet.")
     if not CODEX.is_dir():
         raise ValueError("Codex isn't set up on this PC. Install it and open it once, then try again.")
     script = data / "codex-hook.ps1"

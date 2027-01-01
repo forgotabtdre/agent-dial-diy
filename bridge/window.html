@@ -143,6 +143,7 @@ body.setup #toast{left:50%}
 <script>
 'use strict';
 const key = location.hash.slice(1), $ = q => document.querySelector(q);
+const MAC = navigator.platform.toLowerCase().includes('mac');
 let state = null, waiting = false, leaving = null;     // leaving: the run that is restarting
 const watchers = [];
 
@@ -360,7 +361,7 @@ function homeCard() {
     steps('In Home Assistant, open your profile, then Security.', 'Under Long-lived access tokens, create one named Agent Dial and copy it.', 'Enter it here, press Test, then choose a light and printer.'),
     h('div', {className: 'form'}, addr.parts, token.parts, light.parts, printer.parts),
     h('label', {className: 'check'}, op, 'Read the token with the 1Password CLI instead'), opForm,
-    h('p', {style: 'margin-top:12px'}, 'A token entered here is encrypted with your Windows account and stays on this PC.'),
+    h('p', {style: 'margin-top:12px'}, `A token entered here is encrypted with your ${MAC ? 'login keychain' : 'Windows account'} and stays on this PC.`),
     h('div', {className: 'act'}, save, test, off, haSaid)]).parts;
   return h('div', {className: 'card'}, home);
 }
@@ -458,7 +459,7 @@ function general() {
     h('p', null, 'GitHub issues are public, so review the report before you post it. Names, addresses, prompts, replies and commands are removed.'), text,
     h('div', {className: 'act'}, h('button', {className: 'btn main', type: 'button', onclick: async () => {
       try { await navigator.clipboard.writeText(text.value); copied.className = 'said good'; copied.textContent = 'Report copied.'; }
-      catch { text.select(); copied.className = 'said bad'; copied.textContent = 'Press Ctrl+C to copy it.'; }
+      catch { text.select(); copied.className = 'said bad'; copied.textContent = `Press ${MAC ? 'Cmd' : 'Ctrl'}+C to copy it.`; }
     }}, 'Copy'), b('New GitHub issue', 'new_issue'), b('Open the file', 'open_report'), copied));
   const make = h('button', {className: 'btn', type: 'button', onclick: async () => {
     make.disabled = true; copied.textContent = '';
@@ -592,8 +593,8 @@ function setupUse() {
   card.prepend(top);
   return ['Try the dial', 'The dial walks you through each action and shows you an example.', card, h('div', {className: 'act', style: 'margin-top:12px'}, again),
     h('h2', null, 'What the light ring means'), h('div', {className: 'card'}, ring), h('div', {className: 'act', style: 'margin-top:12px'}, play, shown),
-    h('h2', null, 'Later'), h('div', {className: 'card'}, row(null, 'Start with Windows', 'Agent Dial keeps running by the clock', start),
-      row(null, 'Open this app again', 'From the Start menu, or the ring icon by the clock'))];
+    h('h2', null, 'Later'), h('div', {className: 'card'}, row(null, MAC ? 'Start at login' : 'Start with Windows', MAC ? 'Agent Dial keeps running in the menu bar' : 'Agent Dial keeps running by the clock', start),
+      row(null, 'Open this app again', MAC ? 'From Applications, or the ring icon in the menu bar' : 'From the Start menu, or the ring icon by the clock'))];
 }
 
 const SETUP = [setupDial, setupAgents, setupVoice, setupExtras, setupUse];
@@ -644,7 +645,7 @@ async function poll() {
   }
   catch (e) {
     if (e.old) cover('This window is out of date', e.message, true);
-    else if (!waiting || leaving && Date.now() - leaving.at > 30000) leaving = null, cover('Agent Dial is not running', 'Start it from the Start menu. This window reconnects automatically.', true);
+    else if (!waiting || leaving && Date.now() - leaving.at > 30000) leaving = null, cover('Agent Dial is not running', `Start it from ${MAC ? 'Applications' : 'the Start menu'}. This window reconnects automatically.`, true);
   }
   if (mine === poll.n) poll.t = setTimeout(poll, waiting ? 700 : practicing ? 300 : state?.dial === 'flashing' ? 500 : 2000);
 }

@@ -18,8 +18,9 @@ from report import fine
 
 log = logging.getLogger("agent-dial")
 FROZEN = getattr(sys, "frozen", False)
-if FROZEN:                                   # put there by package.ps1
-    IMAGE, TOOL = Path(sys._MEIPASS) / "flash/agent-dial-firmware.bin", [str(Path(sys._MEIPASS) / "flash/esptool.exe")]
+if FROZEN:                                   # put there by package.ps1 or package-mac.sh
+    IMAGE = Path(sys._MEIPASS) / "flash/agent-dial-firmware.bin"
+    TOOL = [str(Path(sys._MEIPASS) / "flash" / ("esptool" if sys.platform == "darwin" else "esptool.exe"))]
 else:                                        # put there by build.ps1
     IMAGE = Path(__file__).parents[1] / "firmware/build/agent_dial.ino.merged.bin"
     TOOL = [sys.executable, "-m", "esptool"]

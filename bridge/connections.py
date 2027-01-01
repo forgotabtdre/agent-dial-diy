@@ -1,4 +1,6 @@
-"""The app's window: a page served to this PC only, shown in an Edge app window."""
+"""The app's window: a page served to this PC only, shown in a browser app window.
+
+On Windows it is Edge in app mode; on macOS, a window of its own (window_mac.py)."""
 import ctypes
 import hmac
 import json
@@ -7,11 +9,14 @@ import os
 import re
 import secrets
 import subprocess
+import sys
 import threading
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+IS_MAC = sys.platform == "darwin"
 
 log = logging.getLogger("agent-dial")
 HOST = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*")
@@ -81,7 +86,16 @@ class Window:
         """Kept for the next run, so a window left open carries on with it."""
         return f"{self.port} {self.key}"
 
+    def url(self):
+        return f"http://127.0.0.1:{self.port}/#{self.key}"        # what follows # is never sent or logged
+
     def open(self):
+        if IS_MAC:
+            import window_mac
+            window_mac.show()
+            return
+        url = self.url()
+        import ctypes
         user = ctypes.windll.user32
         user.FindWindowW.restype = ctypes.c_void_p
         found = user.FindWindowW("Chrome_WidgetWin_1", TITLE)
@@ -91,7 +105,6 @@ class Window:
                 user.ShowWindow(found, 9)          # SW_RESTORE
             user.SetForegroundWindow(found)
             return
-        url = f"http://127.0.0.1:{self.port}/#{self.key}"         # what follows # is never sent or logged
         edge = next((p for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")
                      if (p := Path(os.environ.get(v, "")) / "Microsoft/Edge/Application/msedge.exe").exists()), None)
         if not edge:

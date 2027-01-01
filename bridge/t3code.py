@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import socket
 import sqlite3
 import subprocess
@@ -227,13 +228,20 @@ def question(thread, at=HERE):
 
 
 def command(args, text=None, timeout=30, flags=0):
-    """Run `t3` without its .cmd wrapper: a batch file would act on % and & in arguments."""
-    wrapper = (HOME / "bin" / "t3.cmd").read_text("utf-8")
-    exe, script = re.search(r'^"([^"]+\.exe)" "([^"]+\.mjs)" %\*', wrapper, re.M).groups()
-    env = {**os.environ, "ELECTRON_RUN_AS_NODE": "1", "T3CODE_HOME": str(HOME),
-           "T3CODE_CLI_PATH": str(HOME / "bin" / "t3.cmd"), "T3CODE_DESKTOP_CLI_LAUNCHER": "1"}
-    return subprocess.run([exe, script, *args], input=(text or "").encode(), capture_output=True,
-                          timeout=timeout, creationflags=flags, env=env)
+    """Run `t3`, whichever way this machine installs it. Text travels on stdin, so the shell
+    never sees it. On Windows the .cmd wrapper is bypassed: a batch file would act on % and &."""
+    wrapper = HOME / "bin" / "t3.cmd"
+    if wrapper.exists():          # Windows: the batch file only locates the real program
+        found = re.search(r'^"([^"]+\.exe)" "([^"]+\.mjs)" %\*', wrapper.read_text("utf-8"), re.M)
+        if found:
+            exe, script = found.groups()
+            env = {**os.environ, "ELECTRON_RUN_AS_NODE": "1", "T3CODE_HOME": str(HOME),
+                   "T3CODE_CLI_PATH": str(HOME / "bin" / "t3.cmd"), "T3CODE_DESKTOP_CLI_LAUNCHER": "1"}
+            return subprocess.run([exe, script, *args], input=(text or "").encode(), capture_output=True,
+                                  timeout=timeout, creationflags=flags, env=env)
+    exe = str(HOME / "bin" / "t3") if (HOME / "bin" / "t3").exists() else (shutil.which("t3") or "t3")
+    return subprocess.run([exe, *args], input=(text or "").encode(), capture_output=True,
+                          timeout=timeout, creationflags=flags, env={**os.environ, "T3CODE_HOME": str(HOME)})
 
 
 def send(thread, text, flags=0, at=HERE):

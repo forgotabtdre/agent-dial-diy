@@ -17,7 +17,7 @@ PLAIN = re.compile(r"\d+(\.\d+)?|\d\d:\d\d|COM\d+|[A-Z][A-Za-z]*(Error|Exception
 SCRUB = ((re.compile(r"\b[0-9a-f]{2}([:-][0-9a-f]{2}){5,7}\b", re.I), "[address]"),
          (re.compile(r"\b\d{1,3}(\.\d{1,3}){3}\b"), "[address]"),
          (re.compile(r"[\w.+-]+@[\w-]+[\w.-]*"), HIDDEN),
-         (re.compile(r"(?i)([a-z]:[\\/]+users[\\/]+|/home/)[^\\/\r\n]+"), r"\1[you]"))
+         (re.compile(r"(?i)([a-z]:[\\/]+users[\\/]+|/home/|/Users/)[^\\/\r\n]+"), r"\1[you]"))
 LOG_CHARS = 30_000           # an issue holds 65,536
 
 
